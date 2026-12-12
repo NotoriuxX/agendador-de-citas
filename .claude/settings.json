@@ -1,0 +1,67 @@
+{
+  "permissions": {
+    "additionalDirectories": [
+      "../biblioteca-agentes"
+    ],
+    "ask": [
+      "Edit(../biblioteca-agentes/**)",
+      "Write(../biblioteca-agentes/**)",
+      "Bash(git push:*)",
+      "Bash(git merge:*)",
+      "Bash(git rebase:*)",
+      "Bash(git revert:*)",
+      "Bash(git reset:*)",
+      "Edit(database/schema.sqlite.sql)",
+      "Edit(database/schema.mysql.sql)",
+      "Edit(src/Auth.php)",
+      "Edit(src/Csrf.php)",
+      "Edit(src/Database.php)",
+      "Bash(composer:*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Edit(**/node_modules/**)",
+      "Bash(rm -rf:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git branch -D:*)",
+      "Bash(git clean:*)",
+      "Read(**/node_modules/**)",
+      "Read(**/.next/**)",
+      "Read(**/dist/**)",
+      "Read(**/package-lock.json)",
+      "Read(**/pnpm-lock.yaml)",
+      "Read(storage/**)"
+    ],
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git switch -c:*)",
+      "Bash(git checkout -b:*)",
+      "Bash(git stash:*)",
+      "Bash(php tests/pruebas.php)",
+      "Bash(php -l:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const f=require('path').join(process.env.CLAUDE_PROJECT_DIR||'.','CONTINUAR.md');const fs=require('fs');if(fs.existsSync(f)){process.stdout.write('Contexto de la sesión anterior (CONTINUAR.md). Compara su fecha con git log: si hay commits posteriores, avisa que puede estar desactualizado. Empieza diciendo en qué estábamos y el siguiente paso:\\n\\n'+fs.readFileSync(f,'utf8'))}\""
+          }
+        ]
+      }
+    ]
+  }
+}

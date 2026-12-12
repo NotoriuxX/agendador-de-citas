@@ -1,0 +1,30 @@
+{
+  "name": "Agendador de citas (PHP)",
+  "image": "mcr.microsoft.com/devcontainers/php:1-8.3-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "anthropic.claude-code",
+        "bmewburn.vscode-intelephense-client",
+        "eamodio.gitlens"
+      ]
+    }
+  },
+  "onCreateCommand": "php -m | grep -qi '^gd$' || (sudo apt-get update && sudo apt-get install -y libpng-dev libjpeg-dev libwebp-dev libfreetype6-dev && sudo docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype && sudo docker-php-ext-install -j2 gd)",
+  "forwardPorts": [
+    8000
+  ],
+  "portsAttributes": {
+    "8000": {
+      "label": "Agenda (demo)",
+      "onAutoForward": "openPreview"
+    }
+  },
+  "postCreateCommand": "[ -f .env ] || cp .env.example .env; php bin/instalar.php --demo",
+  "postStartCommand": "nohup php -S 0.0.0.0:8000 -t public public/index.php > /tmp/php-server.log 2>&1 &"
+}
