@@ -1,0 +1,308 @@
+# Mapa oficial del proyecto. Lo actualiza SOLO el "cartografo" (o "inventario" la primera vez).
+# Adaptado a PHP según docs/PERSONALIZACION.md: un dominio = clase(s) en src/ + vistas en views/ + rutas en public/index.php.
+# Describe la REALIDAD levantada por el agente inventario (no lo ideal). Detalle de cada ruta en docs/CONEXIONES.md;
+# deudas y hallazgos en docs/INVENTARIO.md.
+proyecto: agendador-de-citas
+actualizado: 2026-12-12
+rama: version-2-agenda
+
+areas:
+  vistas:
+    ruta: views/
+    layout: views/layout.php           # marco común (panel y público); también views/login.php y views/error.php
+    publico: views/publico/            # páginas del cliente final; _parcial.php = componentes
+    admin: views/admin/                # panel del profesional; _cita.php y _asistencia.php = componentes
+    estaticos: [public/css/app.css, public/js/panel.js]
+    nota: Sin CSS/JS inline (verificado). Tres vistas llaman a clases de src/ que consultan la BD (ver INVENTARIO.md).
+  logica:
+    ruta: src/
+    namespace: App
+    shared: [Database, Config, Csrf, Vista, helpers, bootstrap, ErrorReserva, Slug]
+    generan_salida_permitida: [Vista, CorreoHtml, TarjetaSvg]   # además Apariencia::css (CSS) y helpers::icono (SVG)
+  rutas:
+    ruta: public/index.php
+    estilo: "if ($ruta === ...) + preg_match para /panel/reservas/{id}/…, /panel/clientes/{id}, /tarjeta/{codigo}, /reserva/{codigo}…, /tema/{slug}.css, /imagen/{uid}/{archivo}, /{slug}…"
+    middlewares: [cabeceras de seguridad + CSP (l.36-39), sesión (l.79), Csrf global en todo POST (l.81-84), sesión requerida para /panel* (l.138-141)]
+    total_conexiones: 56     # combinaciones método + ruta + accion (42 pares método+path distintos); ver docs/CONEXIONES.md
+  bd:
+    ruta: database/
+    esquemas: [schema.sqlite.sql, schema.mysql.sql]
+    demo: database/demo.php
+    tablas: [usuarios, ajustes, servicios, horario_semanal, dias_bloqueados, clientes, reservas, campos_reserva, tarjetas, intentos_login, descuentos, solicitudes]
+    migracion_inline: src/Database.php::instalar agrega columnas faltantes (usuarios.rol, clientes.datos_extra, reservas.respuestas/precio/descuento)
+  scripts:
+    ruta: bin/
+    archivos: [bin/instalar.php, bin/recordatorios.php]
+  pruebas:
+    ruta: tests/pruebas.php
+    tipo: unitarias sobre clases de src/ con SQLite en memoria (41 pruebas, 41 OK al 2026-12-12). No hay pruebas HTTP de public/index.php.
+
+integraciones: []
+integraciones_pendientes:
+  - nombre: mailer
+    ruta: src/Mailer.php            # NO está en src/Integraciones/ (regla de PERSONALIZACION.md)
+    driver: log                     # MAIL_DRIVER=log → storage/correos.log (+ storage/correos/*.html); también memoria | off
+    entrega: [correo-confirmacion, correo-cambio, correo-cancelacion, correo-recordatorio, aviso-solicitud-admin]
+    acciones: [enviar]
+    envio_real: false               # no hay SMTP ni servicio externo; sin INTEGRACION.md
+    usada_por: [avisos-correo, solicitudes]
+    variables_env: [MAIL_DRIVER, ADMIN_CORREO]
+    fase: prototipo
+
+dominios:
+  auth:
+    descripcion: Ingreso al panel, salida, bloqueo por intentos fallidos y cambio de contraseña. Sesión con cookie agenda_sesion.
+    fase: prototipo
+    src: [src/Auth.php, src/Csrf.php, src/Usuarios.php]
+    vistas: [views/login.php, views/layout.php (form /salir), views/admin/perfil.php (form clave)]
+    rutas: [AUTH-01, AUTH-02, AUTH-03, AUTH-04]
+    tablas: [usuarios, intentos_login]
+    depende_de: []
+    usado_por: [todos los dominios del panel]
+    estado: funcional
+    pruebas: parcial   # login, bloqueo, crear usuario, CSRF. Sin prueba: Auth::cambiarClave, Auth::salir
+    deuda: []
+
+  perfil-publico:
+    descripcion: Portada de la app (/) y página pública de cada profesional (/{slug}) con servicios, horario y descuentos visibles.
+    fase: prototipo
+    src: [src/Usuarios.php, src/Servicios.php, src/Disponibilidad.php, src/Descuentos.php, src/Ajustes.php]
+    vistas: [views/publico/landing.php, views/publico/perfil.php, views/publico/_hero.php, views/publico/_servicio.php]
+    rutas: [PUBL-01, PUBL-02]
+    tablas: [usuarios, ajustes, servicios, horario_semanal, descuentos]
+    depende_de: [servicios, disponibilidad, descuentos, apariencia, imagenes, ajustes]
+    usado_por: [reservas]
+    estado: funcional
+    pruebas: indirecta   # Usuarios::porSlug, Servicios::activos. Sin prueba de la ruta
+    deuda: ["views/publico/perfil.php:26 llama Descuentos::visibles (consulta BD desde la vista)"]
+
+  reservas:
+    descripcion: Flujo de reserva del cliente (elegir hora, datos, confirmar), enlace privado /reserva/{codigo} para ver, cancelar y cambiar hora; en el panel, listado, cancelación y marca de asistencia.
+    fase: prototipo
+    src: [src/Reservas.php, src/ErrorReserva.php, src/Clientes.php, src/Campos.php, src/Descuentos.php, src/Disponibilidad.php]
+    vistas: [views/admin/reservas.php, views/admin/_cita.php, views/admin/_asistencia.php, views/publico/reservar.php, views/publico/datos.php, views/publico/reserva.php, views/publico/cambiar.php, views/publico/_calendario.php, views/publico/_resumen.php, views/publico/_pasos.php, views/publico/_campo.php]
+    rutas: [RESV-01, RESV-02, RESV-03, RESV-04, RESV-05, RESV-06, RESV-07, RESV-08, RESV-09, RESV-10]
+    tablas: [reservas, servicios, clientes, usuarios]
+    depende_de: [servicios, disponibilidad, clientes, formulario, descuentos, avisos-correo, tarjetas, ajustes]
+    usado_por: [calendario, clientes, avisos-correo, descuentos]
+    estado: funcional
+    pruebas: si   # crear, no doble reserva, cancelar, reprogramar, código no adivinable, asistencia. Sin prueba: Reservas::desde, porMarcar, resumen, porId
+    deuda: ["lógica de precio público en public/index.php:682-704", "sin límite de envíos en POST /{slug}/reservar"]
+
+  disponibilidad:
+    descripcion: Horario semanal por tramos, reglas (intervalo, aviso mínimo, días máximos) y días bloqueados; calcula días y horas libres.
+    fase: prototipo
+    src: [src/Disponibilidad.php, src/Ajustes.php]
+    vistas: [views/admin/horario.php, views/publico/_calendario.php]
+    rutas: [HORA-01, HORA-02, HORA-03, HORA-04]
+    tablas: [horario_semanal, dias_bloqueados, reservas (lectura), ajustes]
+    depende_de: [ajustes]
+    usado_por: [reservas, perfil-publico]
+    estado: funcional
+    pruebas: si   # horasLibres (13 usos), guardarHorario, bloquear. Sin prueba: desbloquear, proximosDias
+    deuda: ["validación de tramos y reglas está en public/index.php:233-254, no en src/"]
+
+  servicios:
+    descripcion: Alta, edición, orden y ocultar/mostrar servicios (sin borrado).
+    fase: prototipo
+    src: [src/Servicios.php]
+    vistas: [views/admin/servicios.php, views/publico/_servicio.php]
+    rutas: [SERV-01, SERV-02]
+    tablas: [servicios]
+    depende_de: []
+    usado_por: [reservas, perfil-publico, descuentos, apariencia, avisos-correo]
+    estado: funcional
+    pruebas: parcial   # aislamiento entre profesionales, crear, buscar. Sin prueba: validar, actualizar
+    deuda: []
+
+  clientes:
+    descripcion: Fichas de clientes por profesional, búsqueda, historial, datos extra y "recordar en este dispositivo" (cookie con token).
+    fase: prototipo
+    src: [src/Clientes.php]
+    vistas: [views/admin/clientes.php, views/admin/cliente.php, views/publico/datos.php (form /olvidar)]
+    rutas: [CLIE-01, CLIE-02, CLIE-03]
+    tablas: [clientes, reservas (lectura), tarjetas (lectura)]
+    depende_de: [tarjetas, formulario]
+    usado_por: [reservas, descuentos]
+    estado: funcional
+    pruebas: si   # validar, guardar (10 usos), token, listar, historial. Sin prueba: guardarExtras
+    deuda: ["views/admin/cliente.php:15 llama Campos::todos (consulta BD desde la vista)", "Clientes::guardarExtras (src/Clientes.php:118) actualiza por id sin usuario_id"]
+
+  tarjetas:
+    descripcion: Tarjeta de fidelidad con sellos por asistencia, premios y canje; diseño de la tarjeta en el panel (con vista previa en vivo) y enlace público /tarjeta/{codigo}.
+    fase: prototipo
+    src: [src/Tarjetas.php, src/TarjetaSvg.php, src/Imagenes.php, src/Ajustes.php]
+    vistas: [views/admin/tarjeta.php, views/admin/cliente.php (canje), views/publico/tarjeta.php, views/publico/reserva.php (enlace)]
+    js: public/js/panel.js (fetch POST a data-vista)
+    rutas: [TARJ-01, TARJ-02, TARJ-03, TARJ-04, TARJ-05, TARJ-06, TARJ-07]
+    tablas: [tarjetas, clientes (lectura), usuarios (lectura), ajustes]
+    depende_de: [clientes, imagenes, apariencia, ajustes]
+    usado_por: [reservas, clientes]
+    estado: funcional
+    pruebas: si   # sello, canje, tarjeta apagada, premios, dibujo seguro. Sin prueba: override de administrador (?usuario=)
+    deuda: ["admin puede editar la tarjeta de otro profesional vía ?usuario= (public/index.php:494-498): intencional, sin registro de auditoría"]
+
+  descuentos:
+    descripcion: Descuentos por porcentaje o monto, con código, por servicio, solo primera visita y vigencia; elección del más conveniente al reservar.
+    fase: prototipo
+    src: [src/Descuentos.php]
+    vistas: [views/admin/descuentos.php, views/publico/_servicio.php, views/publico/datos.php]
+    rutas: [DESC-01, DESC-02, DESC-03]
+    tablas: [descuentos, servicios (lectura), reservas (lectura), clientes (lectura)]
+    depende_de: [servicios]
+    usado_por: [reservas, perfil-publico]
+    estado: funcional
+    pruebas: parcial   # elegir, crear, validar. Sin prueba: actualizar, eliminar, visibles, hayCodigos, esPrimeraVisita directa
+    deuda: []
+
+  apariencia:
+    descripcion: Color de marca, fondo, fuente, esquinas, textos y opciones de la página pública; hoja CSS propia por profesional (/tema/{slug}.css).
+    fase: prototipo
+    src: [src/Apariencia.php, src/Ajustes.php]
+    vistas: [views/admin/apariencia.php, views/layout.php (link a /tema)]
+    rutas: [APAR-01, APAR-02, APAR-03]
+    tablas: [ajustes]
+    depende_de: [ajustes, imagenes, servicios]
+    usado_por: [perfil-publico, reservas, tarjetas, avisos-correo]
+    estado: funcional
+    pruebas: si   # contraste, aviso, css. Sin prueba: colorValido directa, ruta /tema
+    deuda: ["validación de campos de apariencia en public/index.php:375-392"]
+
+  formulario:
+    descripcion: Campos por defecto (teléfono, comentario) y preguntas propias del formulario de reserva (crear, sugeridas, editar, ordenar, eliminar).
+    fase: prototipo
+    src: [src/Campos.php]
+    vistas: [views/admin/formulario.php, views/publico/_campo.php, views/publico/datos.php]
+    rutas: [CAMP-01, CAMP-02, CAMP-03, CAMP-04, CAMP-05, CAMP-06]
+    tablas: [campos_reserva, ajustes]
+    depende_de: [ajustes]
+    usado_por: [reservas, clientes]
+    estado: funcional
+    pruebas: parcial   # validarDefinicion, validarRespuestas, predeterminados, crear, mover. Sin prueba: actualizar, eliminar, crearSugerido
+    deuda: ["validación de campos predeterminados en public/index.php:416-420"]
+
+  avisos-correo:
+    descripcion: Correos de confirmación, cambio, cancelación y recordatorio (texto + HTML con color de marca); vista previa en el panel; cron de recordatorios.
+    fase: prototipo
+    src: [src/Avisos.php, src/CorreoHtml.php, src/Mailer.php]
+    vistas: [ninguna; /panel/correo-ejemplo imprime HTML de CorreoHtml]
+    scripts: [bin/recordatorios.php]
+    rutas: [AVIS-01]
+    tablas: [reservas]
+    depende_de: [reservas, ajustes, mailer]
+    usado_por: [reservas]
+    estado: funcional (envío simulado)
+    pruebas: si   # confirmación, recordatorio una vez, HTML con color. Sin prueba: Avisos::cambio
+    deuda: ["/panel/correo-ejemplo relaja la CSP con style-src 'unsafe-inline' (public/index.php:342), intencional"]
+
+  calendario:
+    descripcion: Feed .ics privado por profesional con token, .ics de una reserva y enlace "Agregar a Google Calendar".
+    fase: prototipo
+    src: [src/Calendario.php, src/Usuarios.php]
+    vistas: [views/admin/perfil.php (muestra enlace .ics y botón regenerar), views/publico/reserva.php]
+    rutas: [CALE-01, CALE-02, CALE-03]
+    tablas: [ajustes (token_calendario), reservas]
+    depende_de: [reservas, ajustes]
+    usado_por: []
+    estado: funcional
+    pruebas: si   # .ics en UTC, Google, token del calendario
+    deuda: ["/calendario.ics sirve aunque el profesional esté inactivo (Usuarios::porId no filtra activo)"]
+
+  solicitudes:
+    descripcion: El profesional pide personalizaciones al administrador; el administrador las ve y las marca como atendidas.
+    fase: prototipo
+    src: [src/Solicitudes.php, src/Mailer.php]
+    vistas: [views/admin/tarjeta.php (form solicitar), views/admin/solicitudes.php, views/layout.php (contador)]
+    rutas: [SOLI-01, SOLI-02, SOLI-03]
+    tablas: [solicitudes, usuarios (lectura)]
+    depende_de: [mailer, auth (rol admin)]
+    usado_por: []
+    estado: funcional
+    pruebas: si   # crear + correo al admin, marcar, todas, pendientes
+    deuda: ["views/layout.php:48 llama Solicitudes::pendientes (consulta BD desde la vista)"]
+
+  imagenes:
+    descripcion: Subida de foto, logo, portada (y fondo de tarjeta) re-dibujadas como WebP y entrega pública /imagen/{uid}/{archivo}.
+    fase: prototipo
+    src: [src/Imagenes.php]
+    vistas: [views/admin/apariencia.php, views/admin/tarjeta.php, views/publico/_hero.php, views/layout.php]
+    rutas: [IMAG-01, IMAG-02, IMAG-03]
+    tablas: [ajustes (nombre de archivo)]
+    almacenamiento: storage/ (carpeta por profesional)
+    depende_de: [ajustes]
+    usado_por: [apariencia, tarjetas, perfil-publico]
+    estado: funcional
+    pruebas: si   # re-dibujo WebP, rechazo de no-imágenes, nombreValido. Sin prueba: Imagenes::enviar
+    deuda: []
+
+  ajustes:
+    descripcion: Datos del negocio y cuenta (nombre, profesión, contacto, dirección pública/slug, horas de recordatorio). Almacén clave-valor por profesional usado por casi todos los dominios.
+    fase: prototipo
+    src: [src/Ajustes.php, src/Slug.php, src/Usuarios.php]
+    vistas: [views/admin/perfil.php]
+    rutas: [AJUS-01, AJUS-02]
+    tablas: [ajustes, usuarios]
+    depende_de: []
+    usado_por: [todos]
+    estado: funcional
+    pruebas: si   # Ajustes::get/guardar, Slug, cambiarSlug, aislamiento
+    deuda: ["validación del perfil en public/index.php:289-305"]
+
+conexiones:
+  # Resumen; detalle de campos, CSRF y sesión en docs/CONEXIONES.md
+  - { id: PUBL-01, metodo: GET,  path: /,                                   back: Usuarios::porSlug,              vista: publico/landing,  estado: conectada }
+  - { id: PUBL-02, metodo: GET,  path: "/{slug}",                           back: Servicios::activos,             vista: publico/perfil,   estado: conectada }
+  - { id: AUTH-01, metodo: GET,  path: /login,                              back: "-",                            vista: login,            estado: conectada }
+  - { id: AUTH-02, metodo: POST, path: /login,                              back: Auth::intentar,                 vista: login,            estado: conectada }
+  - { id: AUTH-03, metodo: POST, path: /salir,                              back: Auth::salir,                    vista: layout,           estado: conectada }
+  - { id: AUTH-04, metodo: POST, path: "/panel/perfil (accion=clave)",      back: Auth::cambiarClave,             vista: admin/perfil,     estado: conectada }
+  - { id: RESV-01, metodo: GET,  path: /panel,                              back: Reservas::desde,                vista: admin/reservas,   estado: conectada }
+  - { id: RESV-02, metodo: POST, path: "/panel/reservas/{id}/cancelar",     back: Reservas::cancelar,             vista: admin/_cita,      estado: conectada }
+  - { id: RESV-03, metodo: POST, path: "/panel/reservas/{id}/asistencia",   back: Reservas::marcarAsistencia,     vista: admin/_asistencia, estado: conectada }
+  - { id: RESV-04, metodo: GET,  path: "/{slug}/reservar",                  back: Disponibilidad::horasLibres,    vista: publico/reservar, estado: conectada }
+  - { id: RESV-05, metodo: GET,  path: "/{slug}/reservar/datos",            back: Disponibilidad::horasLibres,    vista: publico/datos,    estado: conectada }
+  - { id: RESV-06, metodo: POST, path: "/{slug}/reservar",                  back: Reservas::crear,                vista: publico/datos,    estado: conectada }
+  - { id: RESV-07, metodo: GET,  path: "/reserva/{codigo}",                 back: Reservas::porCodigo,            vista: publico/reserva,  estado: conectada }
+  - { id: RESV-08, metodo: POST, path: "/reserva/{codigo}",                 back: Reservas::cancelar,             vista: publico/reserva,  estado: conectada }
+  - { id: RESV-09, metodo: GET,  path: "/reserva/{codigo}/cambiar",         back: Disponibilidad::horasLibres,    vista: publico/cambiar,  estado: conectada }
+  - { id: RESV-10, metodo: POST, path: "/reserva/{codigo}/cambiar",         back: Reservas::reprogramar,          vista: publico/_calendario, estado: conectada }
+  - { id: HORA-01, metodo: GET,  path: /panel/horario,                      back: Disponibilidad::horario,        vista: admin/horario,    estado: conectada }
+  - { id: HORA-02, metodo: POST, path: "/panel/horario (accion=horario)",   back: Disponibilidad::guardarHorario, vista: admin/horario,    estado: conectada }
+  - { id: HORA-03, metodo: POST, path: "/panel/horario (accion=bloquear)",  back: Disponibilidad::bloquear,       vista: admin/horario,    estado: conectada }
+  - { id: HORA-04, metodo: POST, path: "/panel/horario (accion=desbloquear)", back: Disponibilidad::desbloquear,  vista: admin/horario,    estado: conectada }
+  - { id: SERV-01, metodo: GET,  path: /panel/servicios,                    back: Servicios::todos,               vista: admin/servicios,  estado: conectada }
+  - { id: SERV-02, metodo: POST, path: /panel/servicios,                    back: Servicios::crear/actualizar,    vista: admin/servicios,  estado: conectada }
+  - { id: CLIE-01, metodo: GET,  path: /panel/clientes,                     back: Clientes::listar,               vista: admin/clientes,   estado: conectada }
+  - { id: CLIE-02, metodo: GET,  path: "/panel/clientes/{id}",              back: Clientes::porId,                vista: admin/cliente,    estado: conectada }
+  - { id: CLIE-03, metodo: POST, path: "/{slug}/olvidar",                   back: "- (setcookie en index.php)",   vista: publico/datos,    estado: conectada }
+  - { id: TARJ-01, metodo: GET,  path: /panel/tarjeta,                      back: TarjetaSvg::render,             vista: admin/tarjeta,    estado: conectada }
+  - { id: TARJ-02, metodo: POST, path: /panel/tarjeta/vista,                back: TarjetaSvg::desdeFormulario,    vista: "panel.js (fetch)", estado: conectada }
+  - { id: TARJ-03, metodo: POST, path: "/panel/tarjeta (accion=guardar)",   back: TarjetaSvg::desdeFormulario,    vista: admin/tarjeta,    estado: conectada }
+  - { id: TARJ-04, metodo: POST, path: "/panel/tarjeta (accion=subir)",     back: Imagenes::subir,                vista: admin/tarjeta,    estado: conectada }
+  - { id: TARJ-05, metodo: POST, path: "/panel/tarjeta (accion=quitar)",    back: Imagenes::borrar,               vista: admin/tarjeta,    estado: conectada }
+  - { id: TARJ-06, metodo: POST, path: "/panel/clientes/{id} (accion=canjear)", back: Tarjetas::canjear,          vista: admin/cliente,    estado: conectada }
+  - { id: TARJ-07, metodo: GET,  path: "/tarjeta/{codigo}",                 back: Tarjetas::porCodigo,            vista: publico/tarjeta,  estado: conectada }
+  - { id: DESC-01, metodo: GET,  path: /panel/descuentos,                   back: Descuentos::todos,              vista: admin/descuentos, estado: conectada }
+  - { id: DESC-02, metodo: POST, path: "/panel/descuentos (accion=guardar)", back: Descuentos::crear/actualizar,  vista: admin/descuentos, estado: conectada }
+  - { id: DESC-03, metodo: POST, path: "/panel/descuentos (accion=eliminar)", back: Descuentos::eliminar,         vista: admin/descuentos, estado: conectada }
+  - { id: APAR-01, metodo: GET,  path: /panel/apariencia,                   back: Ajustes::todos,                 vista: admin/apariencia, estado: conectada }
+  - { id: APAR-02, metodo: POST, path: "/panel/apariencia (accion=guardar)", back: Apariencia::colorValido,       vista: admin/apariencia, estado: conectada }
+  - { id: APAR-03, metodo: GET,  path: "/tema/{slug}.css",                  back: Apariencia::css,                vista: layout,           estado: conectada }
+  - { id: IMAG-01, metodo: POST, path: "/panel/apariencia (accion=subir)",  back: Imagenes::subir,                vista: admin/apariencia, estado: conectada }
+  - { id: IMAG-02, metodo: POST, path: "/panel/apariencia (accion=quitar)", back: Imagenes::borrar,               vista: admin/apariencia, estado: conectada }
+  - { id: IMAG-03, metodo: GET,  path: "/imagen/{uid}/{tipo}-{hex16}.webp", back: Imagenes::enviar,               vista: "varias (img src)", estado: conectada }
+  - { id: CAMP-01, metodo: GET,  path: /panel/formulario,                   back: Campos::todos,                  vista: admin/formulario, estado: conectada }
+  - { id: CAMP-02, metodo: POST, path: "/panel/formulario (accion=predeterminados)", back: Ajustes::guardar,      vista: admin/formulario, estado: conectada }
+  - { id: CAMP-03, metodo: POST, path: "/panel/formulario (accion=guardar)", back: Campos::crear/actualizar,      vista: admin/formulario, estado: conectada }
+  - { id: CAMP-04, metodo: POST, path: "/panel/formulario (accion=sugerido)", back: Campos::crearSugerido,        vista: admin/formulario, estado: conectada }
+  - { id: CAMP-05, metodo: POST, path: "/panel/formulario (accion=eliminar)", back: Campos::eliminar,             vista: admin/formulario, estado: conectada }
+  - { id: CAMP-06, metodo: POST, path: "/panel/formulario (accion=subir|bajar)", back: Campos::mover,             vista: admin/formulario, estado: conectada }
+  - { id: AVIS-01, metodo: GET,  path: /panel/correo-ejemplo,               back: Avisos::html,                   vista: "- (HTML de CorreoHtml)", estado: conectada }
+  - { id: CALE-01, metodo: GET,  path: "/calendario.ics?token=",            back: Calendario::ics,                vista: "- (texto/calendar)", estado: conectada }
+  - { id: CALE-02, metodo: GET,  path: "/reserva/{codigo}.ics",             back: Calendario::ics,                vista: "- (texto/calendar)", estado: conectada }
+  - { id: CALE-03, metodo: POST, path: "/panel/perfil (accion=token)",      back: Ajustes::guardar,               vista: admin/perfil,     estado: conectada }
+  - { id: SOLI-01, metodo: POST, path: "/panel/tarjeta (accion=solicitar)", back: Solicitudes::crear,             vista: admin/tarjeta,    estado: conectada }
+  - { id: SOLI-02, metodo: GET,  path: /panel/solicitudes,                  back: Solicitudes::todas,             vista: admin/solicitudes, estado: conectada }
+  - { id: SOLI-03, metodo: POST, path: /panel/solicitudes,                  back: Solicitudes::marcar,            vista: admin/solicitudes, estado: conectada }
+  - { id: AJUS-01, metodo: GET,  path: /panel/perfil,                       back: Ajustes::todos,                 vista: admin/perfil,     estado: conectada }
+  - { id: AJUS-02, metodo: POST, path: "/panel/perfil (accion=perfil)",     back: Ajustes::guardar + Usuarios::cambiarSlug, vista: admin/perfil, estado: conectada }
