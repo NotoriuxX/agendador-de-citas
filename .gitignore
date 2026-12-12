@@ -1,0 +1,8 @@
+.env
+storage/*
+!storage/.gitkeep
+*.sqlite
+*.log
+.DS_Store
+vendor/
+node_modules/
