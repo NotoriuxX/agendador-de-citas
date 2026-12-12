@@ -23,7 +23,7 @@ Los agentes leen este archivo **antes** que cualquier otra regla. Si contradice 
 | BD prototipo | `storage/agenda.sqlite` (no se sube) |
 | BD producción | MySQL `agenda_db` en hosting (cPanel) |
 | Correos | `MAIL_DRIVER=log` → `storage/correos.log` |
-| Entorno de pruebas en la nube | GitHub Codespaces con `.devcontainer/` (PHP 8.3 + GD + Node para hooks + extensión Claude Code). La demo queda en el puerto 8000. Detener el Codespace al terminar para no gastar la cuota gratuita |
+| Entorno de pruebas en la nube | GitHub Codespaces con `.devcontainer/` (PHP 8.3 + GD + Node para hooks (Dockerfile propio, sin "features") + extensión Claude Code). La demo queda en el puerto 8000. Detener el Codespace al terminar para no gastar la cuota gratuita |
 
 ## Stack (cambia respecto del kit)
 | Área | Kit base | Este proyecto |
