@@ -10,6 +10,10 @@ $enlaceIcs = $ajustes['token_calendario'] ? $base . '/calendario.ics?token=' . $
 <form method="post" action="/panel/perfil" class="tarjeta formulario">
     <?= Csrf::campo() ?>
     <input type="hidden" name="accion" value="perfil">
+    <label>Dirección de tu página
+        <span class="con-prefijo"><span><?= e($base) ?>/</span><input name="slug" required maxlength="70" pattern="[a-z0-9]+(-[a-z0-9]+)*" value="<?= e($usuario['slug']) ?>"></span>
+    </label>
+    <p class="detalle">Solo minúsculas, números y guiones. Si cambias la dirección, el enlace anterior deja de funcionar.</p>
     <label>Nombre del negocio <input name="negocio_nombre" required maxlength="150" value="<?= e($ajustes['negocio_nombre']) ?>"></label>
     <label>Tu nombre <input name="profesional_nombre" maxlength="150" value="<?= e($ajustes['profesional_nombre']) ?>"></label>
     <label>Profesión o especialidad <input name="profesion" maxlength="150" value="<?= e($ajustes['profesion']) ?>"></label>
@@ -17,6 +21,10 @@ $enlaceIcs = $ajustes['token_calendario'] ? $base . '/calendario.ics?token=' . $
     <label>Comuna o zona <input name="zona" maxlength="150" value="<?= e($ajustes['zona']) ?>"></label>
     <label>Teléfono de contacto <input name="telefono" maxlength="150" value="<?= e($ajustes['telefono']) ?>"></label>
     <label>Instagram <input name="instagram" maxlength="150" value="<?= e($ajustes['instagram']) ?>" placeholder="minegocio"></label>
+    <h2>Tarjeta de cliente y recordatorio</h2>
+    <label>Sellos para ganar el premio <input type="number" name="sellos_meta" min="2" max="30" value="<?= e($ajustes['sellos_meta']) ?>"></label>
+    <label>Premio <input name="premio" maxlength="150" value="<?= e($ajustes['premio']) ?>"></label>
+    <label>Enviar recordatorio (horas antes de la cita) <input type="number" name="recordatorio_horas" min="1" max="72" value="<?= e($ajustes['recordatorio_horas']) ?>"></label>
     <button class="boton" type="submit">Guardar perfil</button>
 </form>
 

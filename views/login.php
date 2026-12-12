@@ -1,6 +1,7 @@
 <?php use App\Csrf; ?>
-<section class="tarjeta estrecha">
-    <h1>Ingreso profesional</h1>
+<section class="tarjeta estrecha centrada">
+    <h1>Ingreso profesionales</h1>
+    <p class="detalle">Entra para ver tus reservas, tus clientes y tu horario.</p>
     <?php if ($error): ?><p class="aviso aviso-error"><?= e($error) ?></p><?php endif; ?>
     <form method="post" action="/login" class="formulario">
         <?= Csrf::campo() ?>

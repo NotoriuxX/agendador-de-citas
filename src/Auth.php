@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace App;
 
-/** Sesión del panel: login con contraseña cifrada y límite de intentos. */
+/** Sesión del panel de cada profesional: login con contraseña cifrada y límite de intentos. */
 final class Auth
 {
     public const MAX_INTENTOS = 5;
@@ -34,7 +34,7 @@ final class Auth
         if (!$id) {
             return null;
         }
-        $st = Database::conexion()->prepare('SELECT id, nombre, correo FROM usuarios WHERE id = ?');
+        $st = Database::conexion()->prepare('SELECT id, nombre, correo, slug FROM usuarios WHERE id = ? AND activo = 1');
         $st->execute([(int) $id]);
         return $st->fetch() ?: null;
     }
@@ -54,7 +54,7 @@ final class Auth
         if (self::bloqueado($ip)) {
             return false;
         }
-        $st = $pdo->prepare('SELECT id, clave_hash FROM usuarios WHERE correo = ?');
+        $st = $pdo->prepare('SELECT id, clave_hash FROM usuarios WHERE correo = ? AND activo = 1');
         $st->execute([mb_strtolower(trim($correo))]);
         $fila = $st->fetch();
         // Se verifica igual aunque el correo no exista, para no revelar qué correos están registrados.
@@ -85,13 +85,7 @@ final class Auth
 
     public static function crearUsuario(string $nombre, string $correo, string $clave): int
     {
-        if (mb_strlen($clave) < 8) {
-            throw new \InvalidArgumentException('La contraseña debe tener al menos 8 caracteres.');
-        }
-        $pdo = Database::conexion();
-        $pdo->prepare('INSERT INTO usuarios (nombre, correo, clave_hash) VALUES (?, ?, ?)')
-            ->execute([$nombre, mb_strtolower(trim($correo)), password_hash($clave, PASSWORD_DEFAULT)]);
-        return (int) $pdo->lastInsertId();
+        return Usuarios::crear($nombre, $correo, $clave);
     }
 
     public static function cambiarClave(int $id, string $actual, string $nueva): bool

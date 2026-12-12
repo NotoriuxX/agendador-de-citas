@@ -1,5 +1,4 @@
 <?php
-use App\Ajustes;
 use App\Csrf;
 use App\Disponibilidad;
 
@@ -24,9 +23,9 @@ foreach ($horario as $t) {
         </fieldset>
     <?php endforeach; ?>
     <h2>Reglas</h2>
-    <label>Ofrecer una hora cada (minutos) <input type="number" name="paso_min" min="5" max="240" value="<?= e(Ajustes::get('paso_min')) ?>"></label>
-    <label>Aviso mínimo para reservar o cancelar (horas) <input type="number" name="aviso_min_horas" min="0" max="168" value="<?= e(Ajustes::get('aviso_min_horas')) ?>"></label>
-    <label>Se puede reservar hasta (días hacia adelante) <input type="number" name="dias_max_adelante" min="1" max="365" value="<?= e(Ajustes::get('dias_max_adelante')) ?>"></label>
+    <label>Ofrecer una hora cada (minutos) <input type="number" name="paso_min" min="5" max="240" value="<?= e($negocio['paso_min']) ?>"></label>
+    <label>Aviso mínimo para reservar o cancelar (horas) <input type="number" name="aviso_min_horas" min="0" max="168" value="<?= e($negocio['aviso_min_horas']) ?>"></label>
+    <label>Se puede reservar hasta (días hacia adelante) <input type="number" name="dias_max_adelante" min="1" max="365" value="<?= e($negocio['dias_max_adelante']) ?>"></label>
     <button class="boton" type="submit">Guardar horario</button>
 </form>
 

@@ -2,87 +2,141 @@
 declare(strict_types=1);
 
 use App\Ajustes;
-use App\Auth;
+use App\Clientes;
 use App\Database;
 use App\Disponibilidad;
 use App\Reservas;
 use App\Servicios;
+use App\Usuarios;
 
 /**
  * Datos inventados para probar. Ningún nombre, correo ni teléfono es real.
- * Usuario del panel: demo@ejemplo.cl / demo1234
+ * Profesionales (contraseña demo1234 para los tres):
+ *   demo@ejemplo.cl   -> /camila-ejemplo     (manicurista)
+ *   otra@ejemplo.cl   -> /camila-ejemplo-2   (mismo nombre, por eso lleva el -2)
+ *   pedro@ejemplo.cl  -> /pedro-prueba       (barbero)
  */
 function cargar_demo(DateTimeImmutable $ahora): void
 {
-    Auth::crearUsuario('Usuaria Demo', 'demo@ejemplo.cl', 'demo1234');
-
-    Ajustes::guardar([
-        'negocio_nombre' => 'Estudio Demo',
-        'profesional_nombre' => 'Camila Ejemplo',
-        'profesion' => 'Manicurista',
-        'descripcion' => "Atención en estudio propio, con hora agendada.\nTrabajos prolijos y materiales de calidad.",
-        'zona' => 'Santiago Centro',
-        'telefono' => '+56 9 0000 0000',
-        'instagram' => 'estudio.demo',
-        'paso_min' => '30',
-        'aviso_min_horas' => '2',
-        'dias_max_adelante' => '30',
-        'token_calendario' => bin2hex(random_bytes(20)),
-    ]);
-
-    $servicios = [
-        ['Manicure tradicional', 'Limado, cutícula y esmalte.', 45, 12000],
-        ['Esmaltado permanente', 'Dura hasta tres semanas.', 60, 18000],
-        ['Uñas acrílicas', 'Set completo con diseño simple.', 120, 30000],
-        ['Diseño con relieve', 'Cromados, ojo de gato o relieve.', 90, 25000],
-        ['Retiro de esmaltado', 'Retiro cuidadoso sin dañar la uña.', 30, 6000],
+    $profesionales = [
+        [
+            'Camila Ejemplo', 'demo@ejemplo.cl',
+            ['negocio_nombre' => 'Estudio Demo', 'profesion' => 'Manicurista', 'zona' => 'Santiago Centro', 'instagram' => 'estudio.demo',
+             'descripcion' => "Atención en estudio propio, con hora agendada.\nTrabajos prolijos y materiales de calidad.",
+             'premio' => 'Un esmaltado permanente de regalo', 'sellos_meta' => '8'],
+            [
+                ['Manicure tradicional', 'Limado, cutícula y esmalte.', 45, 12000],
+                ['Esmaltado permanente', 'Dura hasta tres semanas.', 60, 18000],
+                ['Uñas acrílicas', 'Set completo con diseño simple.', 120, 30000],
+                ['Diseño con relieve', 'Cromados, ojo de gato o relieve.', 90, 25000],
+                ['Retiro de esmaltado', 'Retiro cuidadoso sin dañar la uña.', 30, 6000],
+            ],
+            [[2, '10:00', '14:00'], [2, '15:00', '19:00'], [3, '10:00', '14:00'], [3, '15:00', '19:00'],
+             [4, '10:00', '14:00'], [4, '15:00', '19:00'], [5, '10:00', '14:00'], [5, '15:00', '19:00'], [6, '10:00', '15:00']],
+        ],
+        [
+            'Camila Ejemplo', 'otra@ejemplo.cl',
+            ['negocio_nombre' => 'Kine Demo', 'profesion' => 'Kinesióloga', 'zona' => 'Providencia',
+             'descripcion' => 'Rehabilitación y kinesiología deportiva. Atención con hora.',
+             'premio' => 'Una sesión de masaje de descarga', 'sellos_meta' => '10'],
+            [
+                ['Evaluación inicial', 'Primera sesión con evaluación completa.', 60, 25000],
+                ['Sesión de kinesiología', 'Tratamiento de 45 minutos.', 45, 20000],
+                ['Masaje de descarga', 'Para después del entrenamiento.', 45, 18000],
+            ],
+            [[1, '09:00', '13:00'], [1, '14:00', '18:00'], [3, '09:00', '13:00'], [5, '14:00', '19:00']],
+        ],
+        [
+            'Pedro Prueba', 'pedro@ejemplo.cl',
+            ['negocio_nombre' => 'Barbería Demo', 'profesion' => 'Barbero', 'zona' => 'Ñuñoa', 'instagram' => 'barberia.demo',
+             'descripcion' => 'Cortes clásicos y modernos, perfilado de barba.',
+             'premio' => 'Un corte gratis', 'sellos_meta' => '6'],
+            [
+                ['Corte de pelo', 'Lavado y corte.', 30, 10000],
+                ['Corte y barba', 'Corte con perfilado de barba.', 45, 15000],
+                ['Perfilado de barba', 'Con toalla caliente.', 20, 7000],
+            ],
+            [[2, '11:00', '20:00'], [3, '11:00', '20:00'], [4, '11:00', '20:00'], [5, '11:00', '20:00'], [6, '10:00', '16:00']],
+        ],
     ];
-    foreach ($servicios as $i => [$nombre, $desc, $min, $precio]) {
-        Servicios::crear(['nombre' => $nombre, 'descripcion' => $desc, 'duracion_min' => $min, 'precio' => $precio, 'activo' => 1, 'orden' => $i]);
-    }
 
-    // Martes a viernes 10-14 y 15-19, sábado 10-15.
-    $tramos = [];
-    foreach ([2, 3, 4, 5] as $dia) {
-        $tramos[] = [$dia, '10:00', '14:00'];
-        $tramos[] = [$dia, '15:00', '19:00'];
-    }
-    $tramos[] = [6, '10:00', '15:00'];
-    Disponibilidad::guardarHorario($tramos);
-
-    // Un feriado inventado dentro de las próximas semanas.
-    Disponibilidad::bloquear($ahora->modify('+10 days')->format('Y-m-d'), 'Día libre (demo)');
-
-    // Reservas de clientas inventadas en los próximos días.
-    $clientes = [
+    $clientasDemo = [
         ['Bruno Prueba', 'bruno@ejemplo.cl'], ['Carla Ejemplo', 'carla@ejemplo.cl'],
         ['Diego Ficticio', 'diego@ejemplo.cl'], ['Elena Muestra', 'elena@ejemplo.cl'],
         ['Fernanda Demo', 'fernanda@ejemplo.cl'], ['Gabriela Test', 'gabriela@ejemplo.cl'],
         ['Hugo Simulado', 'hugo@ejemplo.cl'], ['Irene Inventada', 'irene@ejemplo.cl'],
     ];
-    $todos = Servicios::activos();
-    $creadas = 0;
-    for ($d = 1; $d <= 14 && $creadas < 12; $d++) {
-        $fecha = $ahora->modify("+$d days")->format('Y-m-d');
-        $servicio = $todos[$d % count($todos)];
-        for ($j = 0; $j < 2; $j++) {
-            // Se vuelve a calcular después de cada reserva para no cruzar horas.
-            $horas = Disponibilidad::horasLibres($servicio, $fecha, $ahora);
-            if (!$horas) {
-                break;
-            }
-            $h = $j === 0 ? $horas[min(1, count($horas) - 1)] : $horas[count($horas) - 1];
-            [$nombre, $correo] = $clientes[($d + $j) % count($clientes)];
-            Reservas::crear($servicio, $fecha, $h, [
-                'nombre' => $nombre, 'correo' => $correo, 'telefono' => '+56 9 1111 ' . str_pad((string) ($d * 10 + $j), 4, '0', STR_PAD_LEFT),
-                'comentario' => $j === 0 ? '' : 'Reserva de prueba',
-            ], $ahora);
-            $creadas++;
+
+    $pdo = Database::conexion();
+    foreach ($profesionales as $n => [$nombre, $correo, $ajustes, $servicios, $tramos]) {
+        $uid = Usuarios::crear($nombre, $correo, 'demo1234');
+        Ajustes::guardar($uid, $ajustes + [
+            'profesional_nombre' => $nombre,
+            'telefono' => '+56 9 0000 000' . $n,
+            'paso_min' => '30', 'aviso_min_horas' => '2', 'dias_max_adelante' => '30', 'recordatorio_horas' => '24',
+        ]);
+        foreach ($servicios as $i => [$sNombre, $desc, $min, $precio]) {
+            Servicios::crear($uid, ['nombre' => $sNombre, 'descripcion' => $desc, 'duracion_min' => $min, 'precio' => $precio, 'activo' => 1, 'orden' => $i]);
         }
-    }
-    // Una cancelada para ver cómo se muestra.
-    $ultima = Database::conexion()->query('SELECT MAX(id) FROM reservas')->fetchColumn();
-    if ($ultima) {
-        Reservas::cancelar((int) $ultima);
+        Disponibilidad::guardarHorario($uid, $tramos);
+        Disponibilidad::bloquear($uid, $ahora->modify('+10 days')->format('Y-m-d'), 'Día libre (demo)');
+
+        $activos = Servicios::activos($uid);
+        $clientes = [];
+        foreach ($clientasDemo as $k => [$cNombre, $cCorreo]) {
+            if (($k + $n) % 3 === 2) {
+                continue; // cada profesional tiene un grupo distinto de clientes
+            }
+            $clientes[] = Clientes::guardar($uid, [
+                'nombre' => $cNombre, 'correo' => $cCorreo,
+                'telefono' => '+56 9 1111 ' . str_pad((string) ($n * 100 + $k), 4, '0', STR_PAD_LEFT),
+            ]);
+        }
+
+        // Visitas pasadas: algunas marcadas como asistidas (dan tarjeta y sellos), una sin marcar.
+        $pasadas = 0;
+        for ($d = 1; $d <= 40 && $pasadas < 9; $d++) {
+            $dia = $ahora->modify("-$d days");
+            if (!in_array((int) $dia->format('N'), array_unique(array_column($tramos, 0)), true)) {
+                continue;
+            }
+            $servicio = $activos[$d % count($activos)];
+            $cliente = $clientes[$pasadas % 3];
+            $inicio = new DateTimeImmutable($dia->format('Y-m-d') . ' ' . $tramos[0][1] . ':00');
+            $inicio = $inicio->modify('+1 hour');
+            $fin = $inicio->modify('+' . $servicio['duracion_min'] . ' minutes');
+            $pdo->prepare('INSERT INTO reservas (usuario_id, codigo, servicio_id, cliente_id, comentario, inicio, fin, recordatorio_enviado) VALUES (?, ?, ?, ?, ?, ?, ?, 1)')
+                ->execute([$uid, bin2hex(random_bytes(8)), $servicio['id'], $cliente['id'], '', $inicio->format('Y-m-d H:i:s'), $fin->format('Y-m-d H:i:s')]);
+            $id = (int) $pdo->lastInsertId();
+            if ($pasadas > 0) {
+                Reservas::marcarAsistencia($uid, $id, $pasadas === 4 ? 'no_asistio' : 'asistio', $ahora);
+            }
+            $pasadas++;
+        }
+
+        // Reservas próximas.
+        $creadas = 0;
+        for ($d = 1; $d <= 14 && $creadas < 8; $d++) {
+            $fecha = $ahora->modify("+$d days")->format('Y-m-d');
+            $servicio = $activos[$d % count($activos)];
+            for ($j = 0; $j < 2; $j++) {
+                // Se vuelve a calcular después de cada reserva para no cruzar horas.
+                $horas = Disponibilidad::horasLibres($servicio, $fecha, $ahora);
+                if (!$horas) {
+                    break;
+                }
+                $h = $j === 0 ? $horas[min(1, count($horas) - 1)] : $horas[count($horas) - 1];
+                $cliente = $clientes[($d + $j) % count($clientes)];
+                Reservas::crear($servicio, $fecha, $h, (int) $cliente['id'], $j === 0 ? '' : 'Reserva de prueba', $ahora);
+                $creadas++;
+            }
+        }
+        // Una cancelada para ver cómo se muestra.
+        $st = $pdo->prepare("SELECT MAX(id) FROM reservas WHERE usuario_id = ? AND inicio > ?");
+        $st->execute([$uid, $ahora->format('Y-m-d H:i:s')]);
+        $ultima = $st->fetchColumn();
+        if ($ultima) {
+            Reservas::cancelar($uid, (int) $ultima);
+        }
     }
 }

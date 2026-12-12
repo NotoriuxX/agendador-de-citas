@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace App;
 
-/** Datos del negocio y reglas de reserva, guardados como clave/valor. */
+/** Datos del negocio y reglas de cada profesional, guardados como clave/valor. */
 final class Ajustes
 {
     public const POR_DEFECTO = [
@@ -14,55 +14,62 @@ final class Ajustes
         'zona' => '',
         'telefono' => '',
         'instagram' => '',
-        'paso_min' => '30',           // cada cuántos minutos se ofrece una hora
-        'aviso_min_horas' => '2',     // no se puede reservar con menos anticipación
-        'dias_max_adelante' => '30',  // hasta cuántos días hacia adelante se puede reservar
-        'token_calendario' => '',     // clave del enlace .ics para suscribirse desde Google Calendar
+        'paso_min' => '30',            // cada cuántos minutos se ofrece una hora
+        'aviso_min_horas' => '2',      // no se puede reservar, cancelar ni cambiar con menos anticipación
+        'dias_max_adelante' => '30',   // hasta cuántos días hacia adelante se puede reservar
+        'recordatorio_horas' => '24',  // cuántas horas antes se manda el recordatorio
+        'sellos_meta' => '10',         // visitas para ganar el premio de la tarjeta
+        'premio' => 'Un servicio de regalo',
+        'token_calendario' => '',      // clave del enlace .ics para suscribirse desde Google Calendar
     ];
 
-    private static ?array $cache = null;
+    /** @var array<int, array<string, string>> */
+    private static array $cache = [];
 
-    public static function todos(): array
+    public static function todos(int $uid): array
     {
-        if (self::$cache === null) {
-            $filas = Database::conexion()->query('SELECT clave, valor FROM ajustes')->fetchAll();
-            self::$cache = array_merge(self::POR_DEFECTO, array_column($filas, 'valor', 'clave'));
+        if (!isset(self::$cache[$uid])) {
+            $st = Database::conexion()->prepare('SELECT clave, valor FROM ajustes WHERE usuario_id = ?');
+            $st->execute([$uid]);
+            self::$cache[$uid] = array_merge(self::POR_DEFECTO, array_column($st->fetchAll(), 'valor', 'clave'));
         }
-        return self::$cache;
+        return self::$cache[$uid];
     }
 
-    public static function get(string $clave): string
+    public static function get(int $uid, string $clave): string
     {
-        return (string) (self::todos()[$clave] ?? '');
+        return (string) (self::todos($uid)[$clave] ?? '');
     }
 
-    public static function int(string $clave): int
+    public static function int(int $uid, string $clave): int
     {
-        return (int) self::get($clave);
+        return (int) self::get($uid, $clave);
     }
 
-    public static function guardar(array $valores): void
+    public static function guardar(int $uid, array $valores): void
     {
         $pdo = Database::conexion();
         $pdo->beginTransaction();
         try {
+            $borrar = $pdo->prepare('DELETE FROM ajustes WHERE usuario_id = ? AND clave = ?');
+            $insertar = $pdo->prepare('INSERT INTO ajustes (usuario_id, clave, valor) VALUES (?, ?, ?)');
             foreach ($valores as $clave => $valor) {
                 if (!array_key_exists($clave, self::POR_DEFECTO)) {
                     continue;
                 }
-                $pdo->prepare('DELETE FROM ajustes WHERE clave = ?')->execute([$clave]);
-                $pdo->prepare('INSERT INTO ajustes (clave, valor) VALUES (?, ?)')->execute([$clave, (string) $valor]);
+                $borrar->execute([$uid, $clave]);
+                $insertar->execute([$uid, $clave, (string) $valor]);
             }
             $pdo->commit();
         } catch (\Throwable $e) {
             $pdo->rollBack();
             throw $e;
         }
-        self::$cache = null;
+        unset(self::$cache[$uid]);
     }
 
     public static function limpiarCache(): void
     {
-        self::$cache = null;
+        self::$cache = [];
     }
 }

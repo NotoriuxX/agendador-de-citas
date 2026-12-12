@@ -9,7 +9,7 @@ use DateTimeZone;
 /**
  * Conexión con Google Calendar sin credenciales:
  * - el cliente recibe un botón "Agregar a Google Calendar";
- * - la profesional se suscribe en Google Calendar a un enlace .ics privado con todas las reservas.
+ * - cada profesional se suscribe en Google Calendar a un enlace .ics privado con todas las reservas.
  */
 final class Calendario
 {
@@ -20,13 +20,14 @@ final class Calendario
 
     public static function enlaceGoogle(array $reserva): string
     {
-        $titulo = $reserva['servicio_nombre'] . ' - ' . Ajustes::get('negocio_nombre');
+        $uid = (int) $reserva['usuario_id'];
+        $titulo = $reserva['servicio_nombre'] . ' - ' . Ajustes::get($uid, 'negocio_nombre');
         return 'https://calendar.google.com/calendar/render?' . http_build_query([
             'action' => 'TEMPLATE',
             'text' => $titulo,
             'dates' => self::utc($reserva['inicio']) . '/' . self::utc($reserva['fin']),
             'details' => 'Reserva ' . $reserva['codigo'],
-            'location' => Ajustes::get('zona'),
+            'location' => Ajustes::get($uid, 'zona'),
         ]);
     }
 

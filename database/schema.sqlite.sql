@@ -3,16 +3,21 @@ CREATE TABLE IF NOT EXISTS usuarios (
     nombre TEXT NOT NULL,
     correo TEXT NOT NULL UNIQUE,
     clave_hash TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    activo INTEGER NOT NULL DEFAULT 1,
     creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS ajustes (
-    clave TEXT PRIMARY KEY,
-    valor TEXT NOT NULL
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    clave TEXT NOT NULL,
+    valor TEXT NOT NULL,
+    PRIMARY KEY (usuario_id, clave)
 );
 
 CREATE TABLE IF NOT EXISTS servicios (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
     nombre TEXT NOT NULL,
     descripcion TEXT NOT NULL DEFAULT '',
     duracion_min INTEGER NOT NULL CHECK (duracion_min BETWEEN 5 AND 600),
@@ -23,6 +28,7 @@ CREATE TABLE IF NOT EXISTS servicios (
 
 CREATE TABLE IF NOT EXISTS horario_semanal (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
     dia_semana INTEGER NOT NULL CHECK (dia_semana BETWEEN 1 AND 7),
     hora_inicio TEXT NOT NULL,
     hora_fin TEXT NOT NULL,
@@ -30,25 +36,51 @@ CREATE TABLE IF NOT EXISTS horario_semanal (
 );
 
 CREATE TABLE IF NOT EXISTS dias_bloqueados (
-    fecha TEXT PRIMARY KEY,
-    motivo TEXT NOT NULL DEFAULT ''
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    fecha TEXT NOT NULL,
+    motivo TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (usuario_id, fecha)
+);
+
+CREATE TABLE IF NOT EXISTS clientes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    nombre TEXT NOT NULL,
+    correo TEXT NOT NULL,
+    telefono TEXT NOT NULL DEFAULT '',
+    token TEXT NOT NULL UNIQUE,
+    creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (usuario_id, correo)
 );
 
 CREATE TABLE IF NOT EXISTS reservas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
     codigo TEXT NOT NULL UNIQUE,
     servicio_id INTEGER NOT NULL REFERENCES servicios(id),
-    cliente_nombre TEXT NOT NULL,
-    cliente_correo TEXT NOT NULL,
-    cliente_telefono TEXT NOT NULL DEFAULT '',
+    cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+    nombre TEXT NOT NULL DEFAULT '',
     comentario TEXT NOT NULL DEFAULT '',
     inicio TEXT NOT NULL,
     fin TEXT NOT NULL,
     estado TEXT NOT NULL DEFAULT 'confirmada' CHECK (estado IN ('confirmada', 'cancelada')),
+    asistencia TEXT NOT NULL DEFAULT 'pendiente' CHECK (asistencia IN ('pendiente', 'asistio', 'no_asistio')),
+    recordatorio_enviado INTEGER NOT NULL DEFAULT 0,
+    reprogramaciones INTEGER NOT NULL DEFAULT 0,
     creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_reservas_inicio ON reservas (inicio, estado);
+CREATE INDEX IF NOT EXISTS idx_reservas_inicio ON reservas (usuario_id, inicio, estado);
+
+CREATE TABLE IF NOT EXISTS tarjetas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    cliente_id INTEGER NOT NULL UNIQUE REFERENCES clientes(id),
+    codigo TEXT NOT NULL UNIQUE,
+    sellos INTEGER NOT NULL DEFAULT 0,
+    canjes INTEGER NOT NULL DEFAULT 0,
+    creada_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS intentos_login (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,4 +1,4 @@
-<?php use App\Ajustes; $a = Ajustes::todos(); ?>
+<?php $a = $negocio; ?>
 <section class="perfil">
     <div class="avatar" aria-hidden="true"><?= e(mb_strtoupper(mb_substr($a['profesional_nombre'] ?: $a['negocio_nombre'], 0, 1))) ?></div>
     <div>
@@ -26,8 +26,9 @@
                     <?php if ($s['descripcion']): ?><p><?= e($s['descripcion']) ?></p><?php endif; ?>
                     <p class="detalle"><?= e(duracion((int) $s['duracion_min'])) ?><?= $s['precio'] ? ' · ' . e(pesos((int) $s['precio'])) : '' ?></p>
                 </div>
-                <a class="boton" href="<?= e(url('/reservar', ['servicio' => $s['id']])) ?>">Reservar</a>
+                <a class="boton" href="<?= e(url('/' . $pro['slug'] . '/reservar', ['servicio' => $s['id']])) ?>">Reservar</a>
             </li>
         <?php endforeach; ?>
     </ul>
+    <p class="detalle">Desde tu primera visita recibes una tarjeta de cliente: con <?= e($a['sellos_meta']) ?> sellos ganas <?= e(mb_strtolower($a['premio'])) ?>.</p>
 <?php endif; ?>

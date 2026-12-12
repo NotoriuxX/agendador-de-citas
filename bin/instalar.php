@@ -5,14 +5,14 @@ declare(strict_types=1);
  * Crea las tablas. Con --demo además carga datos inventados para probar.
  *
  *   php bin/instalar.php --demo
- *   php bin/instalar.php --usuario="Tu Nombre" --correo=tu@correo.cl   (pide la contraseña)
+ *   php bin/instalar.php --usuario="Nombre Apellido" --correo=correo@dominio.cl   (pide la contraseña)
+ *
+ * Cada usuario es un profesional que contrató el servicio. Su página queda en /nombre-apellido
+ * (o /nombre-apellido-2 si ese nombre ya existe).
  */
 
-use App\Ajustes;
-use App\Auth;
 use App\Database;
-use App\Disponibilidad;
-use App\Servicios;
+use App\Usuarios;
 
 require dirname(__DIR__) . '/src/bootstrap.php';
 
@@ -28,7 +28,7 @@ Database::instalar($pdo);
 echo "Tablas listas.\n";
 
 if (isset($opciones['demo'])) {
-    if ((int) $pdo->query('SELECT COUNT(*) FROM servicios')->fetchColumn() > 0) {
+    if ((int) $pdo->query('SELECT COUNT(*) FROM usuarios')->fetchColumn() > 0) {
         echo "Ya hay datos; no se cargó la demo.\n";
         exit(0);
     }
@@ -47,6 +47,6 @@ if (isset($opciones['usuario'], $opciones['correo'])) {
         system('stty echo');
     }
     echo "\n";
-    Auth::crearUsuario($opciones['usuario'], $opciones['correo'], $clave);
-    echo "Usuario creado.\n";
+    $id = Usuarios::crear($opciones['usuario'], $opciones['correo'], $clave);
+    echo 'Usuario creado. Su página es /' . Usuarios::porId($id)['slug'] . "\n";
 }
