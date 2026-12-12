@@ -14,7 +14,7 @@ final class Reservas
 
     // nombre_reserva: el nombre que se escribió al reservar (se muestra al cliente en su enlace y en los correos).
     private const CONSULTA = 'SELECT r.*, CASE WHEN r.nombre <> \'\' THEN r.nombre ELSE c.nombre END AS nombre_reserva,
-            s.nombre AS servicio_nombre, s.precio AS servicio_precio, s.duracion_min,
+            s.nombre AS servicio_nombre, s.precio AS servicio_precio, COALESCE(r.precio, s.precio) AS precio_final, s.duracion_min,
             c.nombre AS cliente_nombre, c.correo AS cliente_correo, c.telefono AS cliente_telefono, u.slug AS usuario_slug
         FROM reservas r
         JOIN servicios s ON s.id = r.servicio_id
@@ -58,7 +58,10 @@ final class Reservas
     }
 
     /** Crea la reserva y devuelve su código. Lanza ErrorReserva si la hora ya no está libre. */
-    public static function crear(array $servicio, string $fecha, string $hora, int $clienteId, string $comentario, DateTimeImmutable $ahora, string $nombre = ''): string
+    /**
+     * $extra puede traer: respuestas (preguntas propias del profesional), precio (con descuento) y descuento (su nombre).
+     */
+    public static function crear(array $servicio, string $fecha, string $hora, int $clienteId, string $comentario, DateTimeImmutable $ahora, string $nombre = '', array $extra = []): string
     {
         if (!$servicio['activo']) {
             throw new ErrorReserva('Ese servicio ya no está disponible.');
@@ -67,7 +70,10 @@ final class Reservas
             throw new ErrorReserva('La fecha u hora no es válida.');
         }
         $uid = (int) $servicio['usuario_id'];
-        return self::conBloqueo($uid, function ($pdo) use ($servicio, $fecha, $hora, $clienteId, $comentario, $ahora, $uid, $nombre) {
+        $respuestas = json_encode(array_values($extra['respuestas'] ?? []), JSON_UNESCAPED_UNICODE);
+        $precio = isset($extra['precio']) ? (int) $extra['precio'] : (int) $servicio['precio'];
+        $descuento = mb_substr((string) ($extra['descuento'] ?? ''), 0, 150);
+        return self::conBloqueo($uid, function ($pdo) use ($servicio, $fecha, $hora, $clienteId, $comentario, $ahora, $uid, $nombre, $respuestas, $precio, $descuento) {
             if (!in_array($hora, Disponibilidad::horasLibres($servicio, $fecha, $ahora), true)) {
                 throw new ErrorReserva('Esa hora acaba de ser tomada o ya no está disponible. Elige otra.');
             }
@@ -75,10 +81,10 @@ final class Reservas
             $fin = $inicio->add(new DateInterval('PT' . (int) $servicio['duracion_min'] . 'M'));
             $codigo = bin2hex(random_bytes(8));
             $pdo->prepare(
-                'INSERT INTO reservas (usuario_id, codigo, servicio_id, cliente_id, nombre, comentario, inicio, fin, estado)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO reservas (usuario_id, codigo, servicio_id, cliente_id, nombre, comentario, respuestas, precio, descuento, inicio, fin, estado)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute([
-                $uid, $codigo, (int) $servicio['id'], $clienteId, mb_substr($nombre, 0, 150), $comentario,
+                $uid, $codigo, (int) $servicio['id'], $clienteId, mb_substr($nombre, 0, 150), $comentario, $respuestas, $precio, $descuento,
                 $inicio->format('Y-m-d H:i:s'), $fin->format('Y-m-d H:i:s'), 'confirmada',
             ]);
             return $codigo;
@@ -195,11 +201,12 @@ final class Reservas
                 throw new ErrorReserva('Solo se puede marcar la asistencia cuando ya llegó la hora.');
             }
             $resultado = 'sin_cambio';
+            $conTarjeta = Ajustes::get($uid, 'tarjeta_activa') === '1';
             if ($r['asistencia'] !== $valor) {
                 $pdo->prepare('UPDATE reservas SET asistencia = ? WHERE id = ?')->execute([$valor, $id]);
                 if ($valor === 'asistio') {
-                    $resultado = Tarjetas::sumarSello($uid, (int) $r['cliente_id']) ? 'tarjeta_nueva' : 'sello';
-                } elseif ($r['asistencia'] === 'asistio') {
+                    $resultado = !$conTarjeta ? 'asistio' : (Tarjetas::sumarSello($uid, (int) $r['cliente_id']) ? 'tarjeta_nueva' : 'sello');
+                } elseif ($r['asistencia'] === 'asistio' && $conTarjeta) {
                     Tarjetas::quitarSello($uid, (int) $r['cliente_id']);
                     $resultado = 'quitado';
                 }
@@ -210,5 +217,36 @@ final class Reservas
             $pdo->rollBack();
             throw $e;
         }
+    }
+
+    /** Números para el inicio del panel. */
+    public static function resumen(int $uid, DateTimeImmutable $ahora): array
+    {
+        $pdo = Database::conexion();
+        $hoy = $ahora->format('Y-m-d');
+        $lunes = $ahora->modify('monday this week')->format('Y-m-d');
+        $domingo = $ahora->modify('sunday this week')->format('Y-m-d');
+        $contar = function (string $desde, string $hasta) use ($pdo, $uid): array {
+            $st = $pdo->prepare(
+                "SELECT COUNT(*) AS cantidad, COALESCE(SUM(COALESCE(r.precio, s.precio)), 0) AS monto
+                 FROM reservas r JOIN servicios s ON s.id = r.servicio_id
+                 WHERE r.usuario_id = ? AND r.estado = 'confirmada' AND r.inicio >= ? AND r.inicio <= ?"
+            );
+            $st->execute([$uid, $desde . ' 00:00:00', $hasta . ' 23:59:59']);
+            return $st->fetch();
+        };
+        $uno = function (string $sql) use ($pdo, $uid): int {
+            $st = $pdo->prepare($sql);
+            $st->execute([$uid]);
+            return (int) $st->fetchColumn();
+        };
+        $semana = $contar($lunes, $domingo);
+        return [
+            'hoy' => (int) $contar($hoy, $hoy)['cantidad'],
+            'semana' => (int) $semana['cantidad'],
+            'monto_semana' => (int) $semana['monto'],
+            'clientes' => $uno('SELECT COUNT(*) FROM clientes WHERE usuario_id = ?'),
+            'tarjetas' => $uno('SELECT COUNT(*) FROM tarjetas WHERE usuario_id = ?'),
+        ];
     }
 }

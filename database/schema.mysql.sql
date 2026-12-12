@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     clave_hash VARCHAR(255) NOT NULL,
     slug VARCHAR(80) NOT NULL UNIQUE,
     activo TINYINT(1) NOT NULL DEFAULT 1,
+    rol VARCHAR(20) NOT NULL DEFAULT 'profesional',
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -56,6 +57,7 @@ CREATE TABLE IF NOT EXISTS clientes (
     correo VARCHAR(190) NOT NULL,
     telefono VARCHAR(30) NOT NULL DEFAULT '',
     token CHAR(32) NOT NULL UNIQUE,
+    datos_extra TEXT NULL,
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_cliente (usuario_id, correo),
     FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
@@ -69,6 +71,9 @@ CREATE TABLE IF NOT EXISTS reservas (
     cliente_id INT NOT NULL,
     nombre VARCHAR(150) NOT NULL DEFAULT '',
     comentario TEXT NOT NULL,
+    respuestas TEXT NULL,
+    precio INT NULL,
+    descuento TEXT NULL,
     inicio CHAR(19) NOT NULL,
     fin CHAR(19) NOT NULL,
     estado VARCHAR(12) NOT NULL DEFAULT 'confirmada',
@@ -80,6 +85,20 @@ CREATE TABLE IF NOT EXISTS reservas (
     FOREIGN KEY (usuario_id) REFERENCES usuarios(id),
     FOREIGN KEY (servicio_id) REFERENCES servicios(id),
     FOREIGN KEY (cliente_id) REFERENCES clientes(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS campos_reserva (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT NOT NULL,
+    etiqueta VARCHAR(150) NOT NULL,
+    tipo VARCHAR(20) NOT NULL,
+    opciones TEXT NOT NULL,
+    ayuda VARCHAR(255) NOT NULL DEFAULT '',
+    obligatorio TINYINT(1) NOT NULL DEFAULT 0,
+    activo TINYINT(1) NOT NULL DEFAULT 1,
+    orden INT NOT NULL DEFAULT 0,
+    INDEX idx_campos_usuario (usuario_id, orden),
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS tarjetas (
@@ -99,4 +118,31 @@ CREATE TABLE IF NOT EXISTS intentos_login (
     ip VARCHAR(45) NOT NULL,
     momento INT NOT NULL,
     INDEX idx_intentos (ip, momento)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+;
+
+CREATE TABLE IF NOT EXISTS descuentos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT NOT NULL,
+    nombre VARCHAR(150) NOT NULL,
+    tipo VARCHAR(12) NOT NULL DEFAULT 'porcentaje',
+    valor INT NOT NULL,
+    codigo VARCHAR(40) NOT NULL DEFAULT '',
+    servicio_id INT NULL,
+    solo_primera TINYINT(1) NOT NULL DEFAULT 0,
+    desde CHAR(10) NOT NULL DEFAULT '',
+    hasta CHAR(10) NOT NULL DEFAULT '',
+    activo TINYINT(1) NOT NULL DEFAULT 1,
+    INDEX idx_descuentos_usuario (usuario_id),
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS solicitudes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT NOT NULL,
+    tipo VARCHAR(30) NOT NULL,
+    mensaje TEXT NOT NULL,
+    estado VARCHAR(12) NOT NULL DEFAULT 'pendiente',
+    creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4

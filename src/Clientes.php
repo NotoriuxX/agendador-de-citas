@@ -111,4 +111,17 @@ final class Clientes
         $st->execute([$uid, $clienteId]);
         return $st->fetchAll();
     }
+
+    /** Guarda las respuestas a las preguntas propias para mostrarlas listas la próxima vez (solo si el cliente es "propio"). */
+    public static function guardarExtras(int $id, array $valores): void
+    {
+        Database::conexion()->prepare('UPDATE clientes SET datos_extra = ? WHERE id = ?')
+            ->execute([json_encode($valores, JSON_UNESCAPED_UNICODE), $id]);
+    }
+
+    public static function extras(?array $cliente): array
+    {
+        $datos = json_decode((string) ($cliente['datos_extra'] ?? ''), true);
+        return is_array($datos) ? $datos : [];
+    }
 }

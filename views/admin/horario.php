@@ -7,7 +7,7 @@ foreach ($horario as $t) {
     $porDia[(int) $t['dia_semana']][] = $t;
 }
 ?>
-<h1>Horario de atención</h1>
+<div class="encabezado"><div><h1>Horario</h1><p class="detalle">Cuándo atiendes y con cuánta anticipación te pueden reservar.</p></div></div>
 <?php foreach ($errores as $err): ?><p class="aviso aviso-error"><?= e($err) ?></p><?php endforeach; ?>
 <form method="post" action="/panel/horario" class="tarjeta formulario">
     <?= Csrf::campo() ?>
@@ -22,16 +22,18 @@ foreach ($horario as $t) {
             <?php endfor; ?>
         </fieldset>
     <?php endforeach; ?>
-    <h2>Reglas</h2>
+    <h2>Reglas para reservar</h2>
+    <div class="en-fila">
     <label>Ofrecer una hora cada (minutos) <input type="number" name="paso_min" min="5" max="240" value="<?= e($negocio['paso_min']) ?>"></label>
     <label>Aviso mínimo para reservar o cancelar (horas) <input type="number" name="aviso_min_horas" min="0" max="168" value="<?= e($negocio['aviso_min_horas']) ?>"></label>
     <label>Se puede reservar hasta (días hacia adelante) <input type="number" name="dias_max_adelante" min="1" max="365" value="<?= e($negocio['dias_max_adelante']) ?>"></label>
+    </div>
     <button class="boton" type="submit">Guardar horario</button>
 </form>
 
 <h2>Días bloqueados</h2>
 <p class="detalle">Feriados, vacaciones o días que no atiendes.</p>
-<ul class="lista">
+<ul class="lista sin-viñetas">
     <?php foreach ($bloqueados as $b): ?>
         <li class="tarjeta fila">
             <span><?= e(ucfirst(fecha_larga($b['fecha']))) ?><?= $b['motivo'] ? ' · ' . e($b['motivo']) : '' ?></span>

@@ -2,17 +2,22 @@
 declare(strict_types=1);
 
 use App\Ajustes;
+use App\Apariencia;
 use App\Auth;
 use App\Avisos;
 use App\Calendario;
+use App\Campos;
 use App\Clientes;
 use App\Config;
 use App\Csrf;
+use App\Descuentos;
 use App\Disponibilidad;
 use App\ErrorReserva;
+use App\Imagenes;
 use App\Reservas;
 use App\Servicios;
 use App\Slug;
+use App\Solicitudes;
 use App\Tarjetas;
 use App\Usuarios;
 use App\Vista;
@@ -46,6 +51,27 @@ if ($ruta === '/calendario.ics') {
     $uid = (int) $pro['id'];
     header('Content-Type: text/calendar; charset=utf-8');
     echo Calendario::ics(Reservas::desde($uid, $ahora->modify('-60 days')->format('Y-m-d 00:00:00'), true, 1000), Ajustes::get($uid, 'negocio_nombre'));
+    exit;
+}
+
+// Hoja de estilos con los colores de cada profesional (la política de seguridad no permite estilos dentro del HTML).
+if (preg_match('#^/tema/([a-z0-9]+(?:-[a-z0-9]+)*)\.css$#', $ruta, $m)) {
+    $pro = Usuarios::porSlug($m[1]);
+    if (!$pro) {
+        http_response_code(404);
+        exit;
+    }
+    header('Content-Type: text/css; charset=utf-8');
+    header('Cache-Control: public, max-age=86400');
+    echo Apariencia::css(Ajustes::todos((int) $pro['id']));
+    exit;
+}
+
+// Foto, logo y portada de cada profesional.
+if (preg_match('#^/imagen/(\d+)/([a-z]+-[a-f0-9]{16}\.webp)$#', $ruta, $m)) {
+    if (!Imagenes::enviar((int) $m[1], $m[2])) {
+        http_response_code(404);
+    }
     exit;
 }
 
@@ -120,6 +146,7 @@ if ($ruta === '/panel' || str_starts_with($ruta, '/panel/')) {
             'titulo' => 'Reservas',
             'reservas' => Reservas::desde($uid, $ahora->format('Y-m-d 00:00:00'), $verCanceladas),
             'porMarcar' => Reservas::porMarcar($uid, $ahora),
+            'resumen' => Reservas::resumen($uid, $ahora),
             'verCanceladas' => $verCanceladas,
             'ahora' => $ahora,
         ]);
@@ -144,6 +171,7 @@ if ($ruta === '/panel' || str_starts_with($ruta, '/panel/')) {
                 'tarjeta_nueva' => 'Asistencia marcada. Era su primera visita: ya tiene su tarjeta de cliente con el primer sello.',
                 'sello' => 'Asistencia marcada. Se sumó un sello a su tarjeta.',
                 'quitado' => 'Asistencia corregida. Se quitó el sello de esa visita.',
+                'asistio' => 'Asistencia marcada.',
                 default => 'Asistencia guardada.',
             });
         } catch (ErrorReserva $e) {
@@ -256,20 +284,19 @@ if ($ruta === '/panel' || str_starts_with($ruta, '/panel/')) {
         if ($metodo === 'POST') {
             $accion = (string) ($_POST['accion'] ?? 'perfil');
             if ($accion === 'perfil') {
-                $campos = ['negocio_nombre', 'profesional_nombre', 'profesion', 'descripcion', 'zona', 'telefono', 'instagram', 'premio'];
+                $campos = ['negocio_nombre', 'profesional_nombre', 'profesion', 'descripcion', 'zona', 'direccion', 'telefono', 'whatsapp', 'instagram'];
                 $valores = [];
                 foreach ($campos as $c) {
                     $valores[$c] = mb_substr(trim((string) ($_POST[$c] ?? '')), 0, $c === 'descripcion' ? 1000 : 150);
                 }
                 $valores['instagram'] = ltrim($valores['instagram'], '@');
-                $valores['sellos_meta'] = (int) ($_POST['sellos_meta'] ?? 10);
                 $valores['recordatorio_horas'] = (int) ($_POST['recordatorio_horas'] ?? 24);
                 $slug = Slug::desde((string) ($_POST['slug'] ?? $usuario['slug']));
                 if ($valores['negocio_nombre'] === '') {
                     $errores[] = 'El nombre del negocio es obligatorio.';
                 }
-                if ($valores['sellos_meta'] < 2 || $valores['sellos_meta'] > 30 || $valores['recordatorio_horas'] < 1 || $valores['recordatorio_horas'] > 72) {
-                    $errores[] = 'La tarjeta puede tener de 2 a 30 sellos, y el recordatorio va de 1 a 72 horas antes.';
+                if ($valores['recordatorio_horas'] < 1 || $valores['recordatorio_horas'] > 72) {
+                    $errores[] = 'El recordatorio va de 1 a 72 horas antes.';
                 }
                 if ($slug !== $usuario['slug'] && !Slug::libre($slug, $uid)) {
                     $errores[] = 'Esa dirección ya está ocupada o no se puede usar. Prueba con otra.';
@@ -279,7 +306,7 @@ if ($ruta === '/panel' || str_starts_with($ruta, '/panel/')) {
                     if ($slug !== $usuario['slug']) {
                         Usuarios::cambiarSlug($uid, $slug);
                     }
-                    Vista::aviso('Perfil guardado.');
+                    Vista::aviso('Datos guardados.');
                     Vista::redirigir('/panel/perfil');
                 }
             } elseif ($accion === 'token') {
@@ -294,7 +321,210 @@ if ($ruta === '/panel' || str_starts_with($ruta, '/panel/')) {
                 $errores[] = 'La contraseña actual no coincide o la nueva tiene menos de 8 caracteres.';
             }
         }
-        Vista::mostrar('admin/perfil', $base + ['titulo' => 'Perfil', 'ajustes' => Ajustes::todos($uid), 'errores' => $errores]);
+        Vista::mostrar('admin/perfil', $base + ['titulo' => 'Datos y cuenta', 'ajustes' => Ajustes::todos($uid), 'errores' => $errores]);
+        exit;
+    }
+
+    if ($ruta === '/panel/apariencia') {
+        $errores = [];
+        if ($metodo === 'POST') {
+            $accion = (string) ($_POST['accion'] ?? '');
+            $tipo = (string) ($_POST['tipo'] ?? '');
+            if ($accion === 'subir' && isset(Imagenes::TIPOS[$tipo])) {
+                try {
+                    $nuevo = Imagenes::subir($uid, $tipo, $_FILES['imagen'] ?? []);
+                    $anterior = Ajustes::get($uid, $tipo);
+                    Ajustes::guardar($uid, [$tipo => $nuevo]);
+                    if ($anterior !== '') {
+                        Imagenes::borrar($uid, $tipo, $anterior);
+                    }
+                    Vista::aviso('Imagen guardada.');
+                    Vista::redirigir('/panel/apariencia');
+                } catch (\InvalidArgumentException $e) {
+                    $errores[] = $e->getMessage();
+                }
+            } elseif ($accion === 'quitar' && isset(Imagenes::TIPOS[$tipo])) {
+                $anterior = Ajustes::get($uid, $tipo);
+                Ajustes::guardar($uid, [$tipo => '']);
+                if ($anterior !== '') {
+                    Imagenes::borrar($uid, $tipo, $anterior);
+                }
+                Vista::aviso('Imagen quitada.');
+                Vista::redirigir('/panel/apariencia');
+            } elseif ($accion === 'guardar') {
+                $paleta = (string) ($_POST['color_paleta'] ?? '');
+                $color = strtolower($paleta === 'libre' ? (string) ($_POST['color_libre'] ?? '') : $paleta);
+                if (!Apariencia::colorValido($color)) {
+                    $errores[] = 'Elige un color de la lista o uno propio.';
+                }
+                $valores = [
+                    'color_marca' => $color,
+                    'fondo' => isset(Apariencia::FONDOS[$_POST['fondo'] ?? '']) ? $_POST['fondo'] : 'claro',
+                    'fuente' => isset(Apariencia::FUENTES[$_POST['fuente'] ?? '']) ? $_POST['fuente'] : 'moderna',
+                    'esquinas' => isset(Apariencia::ESQUINAS[$_POST['esquinas'] ?? '']) ? $_POST['esquinas'] : 'suaves',
+                    'bienvenida' => mb_substr(trim((string) ($_POST['bienvenida'] ?? '')), 0, 200),
+                    'texto_boton' => mb_substr(trim((string) ($_POST['texto_boton'] ?? '')), 0, 30) ?: 'Reservar',
+                    'politicas' => mb_substr(trim((string) ($_POST['politicas'] ?? '')), 0, 1000),
+                    'mensaje_confirmacion' => mb_substr(trim((string) ($_POST['mensaje_confirmacion'] ?? '')), 0, 600),
+                    'mostrar_precios' => !empty($_POST['mostrar_precios']) ? '1' : '0',
+                    'mostrar_duracion' => !empty($_POST['mostrar_duracion']) ? '1' : '0',
+                    'permitir_cambios' => !empty($_POST['permitir_cambios']) ? '1' : '0',
+                ];
+                if (!$errores) {
+                    Ajustes::guardar($uid, $valores);
+                    $aviso = Apariencia::aviso($color);
+                    Vista::aviso($aviso ? 'Apariencia guardada. ' . $aviso : 'Apariencia guardada.', $aviso ? 'alerta' : 'ok');
+                    Vista::redirigir('/panel/apariencia');
+                }
+            }
+        }
+        $base['negocio'] = Ajustes::todos($uid);
+        Vista::mostrar('admin/apariencia', $base + [
+            'titulo' => 'Apariencia', 'ajustes' => $base['negocio'], 'errores' => $errores,
+            'servicios' => Servicios::activos($uid), 'temaPanel' => true,
+        ]);
+        exit;
+    }
+
+    if ($ruta === '/panel/formulario') {
+        $errores = [];
+        $editar = isset($_GET['editar']) ? Campos::buscar($uid, (int) $_GET['editar']) : null;
+        if ($metodo === 'POST') {
+            $accion = (string) ($_POST['accion'] ?? '');
+            $id = (int) ($_POST['id'] ?? 0);
+            if ($accion === 'predeterminados') {
+                $valores = [];
+                foreach (['telefono', 'comentario'] as $c) {
+                    $valores['campo_' . $c] = isset(Campos::MODOS[$_POST['campo_' . $c] ?? '']) ? $_POST['campo_' . $c] : 'opcional';
+                    $valores['etiqueta_' . $c] = mb_substr(trim((string) ($_POST['etiqueta_' . $c] ?? '')), 0, 80) ?: Ajustes::POR_DEFECTO['etiqueta_' . $c];
+                }
+                Ajustes::guardar($uid, $valores);
+                Vista::aviso('Campos por defecto guardados.');
+                Vista::redirigir('/panel/formulario');
+            } elseif ($accion === 'guardar') {
+                [$datos, $errores] = Campos::validarDefinicion($_POST);
+                if ($id && !Campos::buscar($uid, $id)) {
+                    $noEncontrado();
+                }
+                if (!$errores) {
+                    try {
+                        $id ? Campos::actualizar($uid, $id, $datos) : Campos::crear($uid, $datos);
+                        Vista::aviso('Pregunta guardada.');
+                        Vista::redirigir('/panel/formulario');
+                    } catch (\InvalidArgumentException $e) {
+                        $errores[] = $e->getMessage();
+                    }
+                }
+                $editar = $datos + ['id' => $id];
+            } elseif ($accion === 'sugerido') {
+                try {
+                    Campos::crearSugerido($uid, (string) ($_POST['clave'] ?? ''));
+                    Vista::aviso('Pregunta agregada. Puedes editarla cuando quieras.');
+                } catch (\InvalidArgumentException $e) {
+                    Vista::aviso($e->getMessage(), 'error');
+                }
+                Vista::redirigir('/panel/formulario');
+            } elseif ($accion === 'eliminar') {
+                Campos::eliminar($uid, $id);
+                Vista::aviso('Pregunta eliminada.');
+                Vista::redirigir('/panel/formulario');
+            } elseif ($accion === 'subir' || $accion === 'bajar') {
+                Campos::mover($uid, $id, $accion === 'subir' ? -1 : 1);
+                Vista::redirigir('/panel/formulario');
+            }
+        }
+        Vista::mostrar('admin/formulario', $base + [
+            'titulo' => 'Formulario', 'ajustes' => Ajustes::todos($uid), 'campos' => Campos::todos($uid),
+            'editar' => $editar, 'errores' => $errores,
+        ]);
+        exit;
+    }
+
+    if ($ruta === '/panel/descuentos') {
+        $errores = [];
+        $editar = isset($_GET['editar']) ? Descuentos::buscar($uid, (int) $_GET['editar']) : null;
+        if ($metodo === 'POST') {
+            $accion = (string) ($_POST['accion'] ?? '');
+            $id = (int) ($_POST['id'] ?? 0);
+            if ($id && !Descuentos::buscar($uid, $id)) {
+                $noEncontrado();
+            }
+            if ($accion === 'eliminar') {
+                Descuentos::eliminar($uid, $id);
+                Vista::aviso('Descuento eliminado.');
+                Vista::redirigir('/panel/descuentos');
+            }
+            [$datos, $errores] = Descuentos::validar($uid, $_POST);
+            if (!$errores) {
+                $id ? Descuentos::actualizar($uid, $id, $datos) : Descuentos::crear($uid, $datos);
+                Vista::aviso('Descuento guardado.');
+                Vista::redirigir('/panel/descuentos');
+            }
+            $editar = $datos + ['id' => $id];
+        }
+        Vista::mostrar('admin/descuentos', $base + [
+            'titulo' => 'Descuentos', 'descuentos' => Descuentos::todos($uid), 'servicios' => Servicios::todos($uid),
+            'editar' => $editar, 'errores' => $errores,
+        ]);
+        exit;
+    }
+
+    if ($ruta === '/panel/tarjeta') {
+        $errores = [];
+        if ($metodo === 'POST') {
+            $accion = (string) ($_POST['accion'] ?? '');
+            if ($accion === 'guardar') {
+                $meta = (int) ($_POST['sellos_meta'] ?? 10);
+                $color = strtolower((string) ($_POST['tarjeta_color'] ?? ''));
+                $valores = [
+                    'tarjeta_activa' => !empty($_POST['tarjeta_activa']) ? '1' : '0',
+                    'tarjeta_titulo' => mb_substr(trim((string) ($_POST['tarjeta_titulo'] ?? '')), 0, 60) ?: 'Tarjeta de cliente',
+                    'tarjeta_mensaje' => mb_substr(trim((string) ($_POST['tarjeta_mensaje'] ?? '')), 0, 200),
+                    'premio' => mb_substr(trim((string) ($_POST['premio'] ?? '')), 0, 150),
+                    'sellos_meta' => $meta,
+                    'tarjeta_estilo' => isset(Apariencia::ESTILOS_TARJETA[$_POST['tarjeta_estilo'] ?? '']) ? $_POST['tarjeta_estilo'] : 'degradado',
+                    'tarjeta_icono' => isset(Apariencia::ICONOS[$_POST['tarjeta_icono'] ?? '']) ? $_POST['tarjeta_icono'] : 'estrella',
+                    'tarjeta_color' => ($_POST['tarjeta_color_modo'] ?? 'marca') === 'propio' && Apariencia::colorValido($color) ? $color : '',
+                ];
+                if ($meta < 2 || $meta > 30) {
+                    $errores[] = 'La tarjeta puede tener de 2 a 30 sellos.';
+                }
+                if ($valores['premio'] === '') {
+                    $errores[] = 'Escribe el premio que gana el cliente.';
+                }
+                if (!$errores) {
+                    Ajustes::guardar($uid, $valores);
+                    Vista::aviso('Tarjeta guardada.');
+                    Vista::redirigir('/panel/tarjeta');
+                }
+            } elseif ($accion === 'solicitar') {
+                try {
+                    Solicitudes::crear($uid, (string) ($_POST['tipo'] ?? ''), (string) ($_POST['mensaje'] ?? ''));
+                    Vista::aviso('Solicitud enviada. Te escribiremos para coordinar.');
+                    Vista::redirigir('/panel/tarjeta');
+                } catch (\InvalidArgumentException $e) {
+                    $errores[] = $e->getMessage();
+                }
+            }
+        }
+        $base['negocio'] = Ajustes::todos($uid);
+        Vista::mostrar('admin/tarjeta', $base + [
+            'titulo' => 'Tarjeta de cliente', 'ajustes' => $base['negocio'], 'errores' => $errores,
+            'solicitudes' => Solicitudes::deUsuario($uid), 'temaPanel' => true,
+        ]);
+        exit;
+    }
+
+    if ($ruta === '/panel/solicitudes') {
+        if (($usuario['rol'] ?? '') !== 'admin') {
+            $noEncontrado();
+        }
+        if ($metodo === 'POST') {
+            Solicitudes::marcar((int) ($_POST['id'] ?? 0), (string) ($_POST['estado'] ?? ''));
+            Vista::aviso('Solicitud actualizada.');
+            Vista::redirigir('/panel/solicitudes');
+        }
+        Vista::mostrar('admin/solicitudes', $base + ['titulo' => 'Solicitudes', 'solicitudes' => Solicitudes::todas()]);
         exit;
     }
 
@@ -309,8 +539,9 @@ if (preg_match('#^/tarjeta/([a-f0-9]{16})$#', $ruta, $m)) {
     Vista::mostrar('publico/tarjeta', [
         'titulo' => 'Tarjeta de cliente',
         'tarjeta' => $tarjeta,
-        'pro' => ['slug' => $tarjeta['usuario_slug']],
+        'pro' => ['slug' => $tarjeta['usuario_slug'], 'id' => $uid],
         'negocio' => Ajustes::todos($uid),
+        'ocultarBotonBarra' => true,
     ]);
     exit;
 }
@@ -320,7 +551,7 @@ if (preg_match('#^/tarjeta/([a-f0-9]{16})$#', $ruta, $m)) {
 if (preg_match('#^/reserva/([a-f0-9]{16})(\.ics|/cambiar)?$#', $ruta, $m)) {
     $reserva = Reservas::porCodigo($m[1]) ?? $noEncontrado();
     $uid = (int) $reserva['usuario_id'];
-    $vistaBase = ['pro' => ['slug' => $reserva['usuario_slug']], 'negocio' => Ajustes::todos($uid), 'reserva' => $reserva, 'ahora' => $ahora];
+    $vistaBase = ['pro' => ['slug' => $reserva['usuario_slug'], 'id' => $uid], 'negocio' => Ajustes::todos($uid), 'reserva' => $reserva, 'ahora' => $ahora];
     $sufijo = $m[2] ?? '';
 
     if ($sufijo === '.ics') {
@@ -332,7 +563,7 @@ if (preg_match('#^/reserva/([a-f0-9]{16})(\.ics|/cambiar)?$#', $ruta, $m)) {
     }
 
     if ($sufijo === '/cambiar') {
-        if (!Reservas::puedeCambiarHora($reserva, $ahora)) {
+        if (!Reservas::puedeCambiarHora($reserva, $ahora) || Ajustes::get($uid, 'permitir_cambios') !== '1') {
             Vista::aviso('Esta reserva ya no se puede cambiar en línea. Escribe para coordinar.', 'error');
             Vista::redirigir('/reserva/' . $reserva['codigo']);
         }
@@ -365,8 +596,8 @@ if (preg_match('#^/reserva/([a-f0-9]{16})(\.ics|/cambiar)?$#', $ruta, $m)) {
 
     if ($metodo === 'POST') {
         // El cliente cancela con su enlace privado, hasta el mismo aviso mínimo que se pide para reservar.
-        if (!Reservas::modificable($reserva, $ahora)) {
-            Vista::aviso('Ya no se puede cancelar en línea. Escribe para avisar.', 'error');
+        if (!Reservas::modificable($reserva, $ahora) || Ajustes::get($uid, 'permitir_cambios') !== '1') {
+            Vista::aviso('Esta reserva no se puede cancelar en línea. Escribe para avisar.', 'error');
         } elseif (Reservas::cancelar($uid, (int) $reserva['id'])) {
             Avisos::cancelacion($reserva);
             Vista::aviso('Tu reserva quedó cancelada.');
@@ -389,8 +620,42 @@ if (preg_match('#^/([a-z0-9]+(?:-[a-z0-9]+)*)(/reservar|/reservar/datos|/olvidar
     $slug = '/' . $pro['slug'];
     $vistaBase = ['pro' => $pro, 'negocio' => Ajustes::todos($uid)];
 
+    // Precio con el descuento que se aplica solo (sin código ni primera visita), para el resumen lateral.
+    $precioPublico = function (array $servicio, string $fecha) use ($uid): array {
+        $mejor = null;
+        foreach (Descuentos::visibles($uid, $servicio, $fecha) as $d) {
+            if ((int) $d['solo_primera'] === 1 || ($d['desde'] !== '' && $fecha < $d['desde']) || ($d['hasta'] !== '' && $fecha > $d['hasta'])) {
+                continue;
+            }
+            $final = Descuentos::precioCon((int) $servicio['precio'], $d);
+            if ($mejor === null || $final < $mejor[1]) {
+                $mejor = [$d, $final];
+            }
+        }
+        $nota = '';
+        foreach (Descuentos::visibles($uid, $servicio, $fecha) as $d) {
+            if ((int) $d['solo_primera'] === 1) {
+                $nota = 'Si es tu primera vez, se aplica ' . Descuentos::etiqueta($d) . ' (' . $d['nombre'] . ') al confirmar.';
+            }
+        }
+        return [
+            'precioFinal' => $mejor[1] ?? null,
+            'descuentoNombre' => $mejor ? $mejor[0]['nombre'] . ' ' . Descuentos::etiqueta($mejor[0]) : '',
+            'notaResumen' => $nota,
+        ];
+    };
+    $formularioBase = fn (array $servicio, string $fecha, string $hora): array => [
+        'titulo' => 'Tus datos', 'servicio' => $servicio, 'fecha' => $fecha, 'hora' => $hora,
+        'campos' => Campos::activos($uid), 'hayCodigos' => Descuentos::hayCodigos($uid), 'ancho' => true,
+    ];
+
     if ($sub === '' && $metodo === 'GET') {
-        Vista::mostrar('publico/perfil', $vistaBase + ['servicios' => Servicios::activos($uid)]);
+        Vista::mostrar('publico/perfil', $vistaBase + [
+            'servicios' => Servicios::activos($uid),
+            'horario' => Disponibilidad::horario($uid),
+            'ahora' => $ahora,
+            'ancho' => true,
+        ]);
         exit;
     }
 
@@ -417,7 +682,8 @@ if (preg_match('#^/([a-z0-9]+(?:-[a-z0-9]+)*)(/reservar|/reservar/datos|/olvidar
             'dias' => $dias,
             'fecha' => $fecha,
             'horas' => $fecha ? Disponibilidad::horasLibres($servicio, $fecha, $ahora) : [],
-        ]);
+            'ancho' => true,
+        ] + $precioPublico($servicio, $fecha ?: $ahora->format('Y-m-d')));
         exit;
     }
 
@@ -430,13 +696,12 @@ if (preg_match('#^/([a-z0-9]+(?:-[a-z0-9]+)*)(/reservar|/reservar/datos|/olvidar
             Vista::redirigir(url($slug . '/reservar', ['servicio' => $servicio['id'] ?? 0, 'fecha' => $fecha]));
         }
         $recordado = $clienteRecordado($uid);
-        Vista::mostrar('publico/datos', $vistaBase + [
-            'titulo' => 'Tus datos',
-            'servicio' => $servicio, 'fecha' => $fecha, 'hora' => $horaElegida,
+        Vista::mostrar('publico/datos', $vistaBase + $formularioBase($servicio, $fecha, $horaElegida) + [
             'cliente' => $recordado ? ['nombre' => $recordado['nombre'], 'correo' => $recordado['correo'], 'telefono' => $recordado['telefono']] : [],
             'recordado' => $recordado,
+            'valores' => Clientes::extras($recordado),
             'errores' => [],
-        ]);
+        ] + $precioPublico($servicio, $fecha));
         exit;
     }
 
@@ -444,24 +709,50 @@ if (preg_match('#^/([a-z0-9]+(?:-[a-z0-9]+)*)(/reservar|/reservar/datos|/olvidar
         $servicio = Servicios::buscar($uid, (int) ($_POST['servicio'] ?? 0)) ?? $noEncontrado();
         $fecha = (string) ($_POST['fecha'] ?? '');
         $horaElegida = (string) ($_POST['hora'] ?? '');
+        if (!$servicio['activo']) {
+            $noEncontrado();
+        }
+        $ajustesPro = $vistaBase['negocio'];
         [$datos, $errores] = Clientes::validar($_POST);
+        [$datos, $erroresBase] = Campos::validarPredeterminados($ajustesPro, $datos);
+        $campos = Campos::activos($uid);
+        [$respuestas, $valores, $erroresCampos] = Campos::validarRespuestas($campos, $_POST);
+        $errores = array_merge($errores, $erroresBase, $erroresCampos);
+        $codigoDescuento = mb_substr((string) ($_POST['codigo'] ?? ''), 0, 30);
+        $codigoInvalido = false;
+        $elegido = null;
+        if (!$errores) {
+            $primera = Descuentos::esPrimeraVisita($uid, $datos['correo']);
+            $elegido = Descuentos::elegir($uid, $servicio, $fecha, $codigoDescuento, $primera, $codigoInvalido);
+            if ($codigoInvalido) {
+                $errores[] = 'Ese código de descuento no existe o no sirve para esta reserva. Revísalo o déjalo en blanco.';
+            }
+        }
         if ($errores) {
-            Vista::mostrar('publico/datos', $vistaBase + [
-                'titulo' => 'Tus datos', 'servicio' => $servicio, 'fecha' => $fecha, 'hora' => $horaElegida,
-                'cliente' => $datos, 'recordado' => $clienteRecordado($uid), 'errores' => $errores,
-            ], 422);
+            Vista::mostrar('publico/datos', $vistaBase + $formularioBase($servicio, $fecha, $horaElegida) + [
+                'cliente' => $datos, 'recordado' => $clienteRecordado($uid), 'valores' => $valores,
+                'codigo' => $codigoDescuento, 'errores' => $errores,
+            ] + $precioPublico($servicio, $fecha), 422);
             exit;
+        }
+        $extra = ['respuestas' => $respuestas];
+        if ($elegido) {
+            $extra['precio'] = $elegido[1];
+            $extra['descuento'] = $elegido[0]['nombre'] . ' (' . Descuentos::etiqueta($elegido[0]) . ')';
         }
         try {
             $token = (string) ($_COOKIE[$cookieCliente($uid)] ?? '');
             $cliente = Clientes::guardar($uid, $datos, $token !== '' ? $token : null);
-            $codigo = Reservas::crear($servicio, $fecha, $horaElegida, (int) $cliente['id'], $datos['comentario'], $ahora, $datos['nombre']);
+            $codigo = Reservas::crear($servicio, $fecha, $horaElegida, (int) $cliente['id'], $datos['comentario'], $ahora, $datos['nombre'], $extra);
         } catch (ErrorReserva $e) {
             Vista::aviso($e->getMessage(), 'error');
             Vista::redirigir(url($slug . '/reservar', ['servicio' => $servicio['id'], 'fecha' => $fecha]));
         }
-        if (!empty($_POST['recordar']) && !empty($cliente['_propio'])) {
-            $recordarCliente($uid, (string) $cliente['token']);
+        if (!empty($cliente['_propio'])) {
+            Clientes::guardarExtras((int) $cliente['id'], $valores);
+            if (!empty($_POST['recordar'])) {
+                $recordarCliente($uid, (string) $cliente['token']);
+            }
         }
         Avisos::confirmacion(Reservas::porCodigo($codigo));
         Vista::redirigir('/reserva/' . $codigo);

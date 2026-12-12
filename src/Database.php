@@ -60,5 +60,20 @@ final class Database
         foreach (array_filter(array_map('trim', explode(';', (string) file_get_contents($archivo)))) as $sentencia) {
             $pdo->exec($sentencia);
         }
+        // Bases creadas con una versión anterior: agregar las columnas nuevas si faltan.
+        $columnas = [
+            ['usuarios', 'rol', "VARCHAR(20) NOT NULL DEFAULT 'profesional'"],
+            ['clientes', 'datos_extra', 'TEXT NULL'],
+            ['reservas', 'respuestas', 'TEXT NULL'],
+            ['reservas', 'precio', 'INTEGER NULL'],
+            ['reservas', 'descuento', 'TEXT NULL'],
+        ];
+        foreach ($columnas as [$tabla, $columna, $tipo]) {
+            try {
+                $pdo->query("SELECT $columna FROM $tabla LIMIT 1");
+            } catch (\PDOException) {
+                $pdo->exec("ALTER TABLE $tabla ADD COLUMN $columna $tipo");
+            }
+        }
     }
 }

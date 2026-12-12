@@ -34,7 +34,7 @@ final class Auth
         if (!$id) {
             return null;
         }
-        $st = Database::conexion()->prepare('SELECT id, nombre, correo, slug FROM usuarios WHERE id = ? AND activo = 1');
+        $st = Database::conexion()->prepare('SELECT id, nombre, correo, slug, rol FROM usuarios WHERE id = ? AND activo = 1');
         $st->execute([(int) $id]);
         return $st->fetch() ?: null;
     }

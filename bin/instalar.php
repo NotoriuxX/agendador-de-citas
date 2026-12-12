@@ -6,6 +6,7 @@ declare(strict_types=1);
  *
  *   php bin/instalar.php --demo
  *   php bin/instalar.php --usuario="Nombre Apellido" --correo=correo@dominio.cl   (pide la contraseña)
+ *   php bin/instalar.php --usuario="Tu Nombre" --correo=tu@correo.cl --admin    (cuenta de administrador)
  *
  * Cada usuario es un profesional que contrató el servicio. Su página queda en /nombre-apellido
  * (o /nombre-apellido-2 si ese nombre ya existe).
@@ -16,7 +17,7 @@ use App\Usuarios;
 
 require dirname(__DIR__) . '/src/bootstrap.php';
 
-$opciones = getopt('', ['demo', 'usuario:', 'correo:']);
+$opciones = getopt('', ['demo', 'usuario:', 'correo:', 'admin']);
 
 $dsn = (string) App\Config::get('DB_DSN', '');
 if ($dsn === '' || str_starts_with($dsn, 'sqlite:')) {
@@ -47,6 +48,6 @@ if (isset($opciones['usuario'], $opciones['correo'])) {
         system('stty echo');
     }
     echo "\n";
-    $id = Usuarios::crear($opciones['usuario'], $opciones['correo'], $clave);
-    echo 'Usuario creado. Su página es /' . Usuarios::porId($id)['slug'] . "\n";
+    $id = Usuarios::crear($opciones['usuario'], $opciones['correo'], $clave, isset($opciones['admin']) ? 'admin' : 'profesional');
+    echo (isset($opciones['admin']) ? 'Administrador creado.' : 'Usuario creado.') . ' Su página es /' . Usuarios::porId($id)['slug'] . "\n";
 }

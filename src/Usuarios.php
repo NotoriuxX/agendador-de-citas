@@ -6,7 +6,7 @@ namespace App;
 /** Profesionales con cuenta (los que pagan). Cada uno tiene su página pública por nombre. */
 final class Usuarios
 {
-    public static function crear(string $nombre, string $correo, string $clave): int
+    public static function crear(string $nombre, string $correo, string $clave, string $rol = 'profesional'): int
     {
         $nombre = trim($nombre);
         $correo = mb_strtolower(trim($correo));
@@ -20,8 +20,8 @@ final class Usuarios
             throw new \InvalidArgumentException('La contraseña debe tener al menos 8 caracteres.');
         }
         $pdo = Database::conexion();
-        $pdo->prepare('INSERT INTO usuarios (nombre, correo, clave_hash, slug) VALUES (?, ?, ?, ?)')
-            ->execute([$nombre, $correo, password_hash($clave, PASSWORD_DEFAULT), Slug::unico($nombre)]);
+        $pdo->prepare('INSERT INTO usuarios (nombre, correo, clave_hash, slug, rol) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$nombre, $correo, password_hash($clave, PASSWORD_DEFAULT), Slug::unico($nombre), $rol === 'admin' ? 'admin' : 'profesional']);
         $id = (int) $pdo->lastInsertId();
         Ajustes::guardar($id, [
             'negocio_nombre' => $nombre,
@@ -33,7 +33,7 @@ final class Usuarios
 
     public static function porId(int $id): ?array
     {
-        $st = Database::conexion()->prepare('SELECT id, nombre, correo, slug, activo FROM usuarios WHERE id = ?');
+        $st = Database::conexion()->prepare('SELECT id, nombre, correo, slug, activo, rol FROM usuarios WHERE id = ?');
         $st->execute([$id]);
         return $st->fetch() ?: null;
     }

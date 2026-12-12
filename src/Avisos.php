@@ -16,10 +16,16 @@ final class Avisos
     private static function detalle(array $r): string
     {
         $negocio = Ajustes::get((int) $r['usuario_id'], 'negocio_nombre');
-        $zona = Ajustes::get((int) $r['usuario_id'], 'zona');
-        return $r['servicio_nombre'] . ' con ' . $negocio . "\n"
+        $uid = (int) $r['usuario_id'];
+        $lugar = Ajustes::get($uid, 'direccion') ?: Ajustes::get($uid, 'zona');
+        $texto = $r['servicio_nombre'] . ' con ' . $negocio . "\n"
             . ucfirst(fecha_larga($r['inicio'])) . ', de ' . hora($r['inicio']) . ' a ' . hora($r['fin'])
-            . ($zona !== '' ? "\n" . $zona : '');
+            . ($lugar !== '' ? "\n" . $lugar : '');
+        $precio = (int) ($r['precio_final'] ?? 0);
+        if ($precio > 0 && Ajustes::get($uid, 'mostrar_precios') === '1') {
+            $texto .= "\nTotal: " . pesos($precio) . (!empty($r['descuento']) ? ' (con descuento ' . $r['descuento'] . ')' : '');
+        }
+        return $texto;
     }
 
     private static function nombre(array $r): string
@@ -31,7 +37,18 @@ final class Avisos
     {
         Mailer::enviar($r['cliente_correo'], 'Reserva confirmada: ' . $r['servicio_nombre'],
             'Hola ' . self::nombre($r) . ", tu hora quedó reservada.\n\n" . self::detalle($r)
-            . "\n\nPara ver, cambiar o cancelar tu hora: " . self::enlace($r));
+            . self::respuestas($r)
+            . (($m = Ajustes::get((int) $r['usuario_id'], 'mensaje_confirmacion')) !== '' ? "\n\n" . $m : '')
+            . "\n\nPara ver tu hora" . (Ajustes::get((int) $r['usuario_id'], 'permitir_cambios') === '1' ? ', cambiarla o cancelarla' : '') . ': ' . self::enlace($r));
+    }
+
+    private static function respuestas(array $r): string
+    {
+        $lista = Campos::leer($r['respuestas'] ?? null);
+        if (!$lista) {
+            return '';
+        }
+        return "\n\nTus respuestas:\n" . implode("\n", array_map(fn ($x) => '- ' . $x['etiqueta'] . ': ' . $x['valor'], $lista));
     }
 
     public static function cambio(array $r): void

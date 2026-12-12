@@ -21,6 +21,40 @@ final class Ajustes
         'sellos_meta' => '10',         // visitas para ganar el premio de la tarjeta
         'premio' => 'Un servicio de regalo',
         'token_calendario' => '',      // clave del enlace .ics para suscribirse desde Google Calendar
+
+        // Página pública: imagen y textos
+        'bienvenida' => '',            // frase corta bajo el nombre
+        'direccion' => '',
+        'whatsapp' => '',
+        'politicas' => '',             // política de cancelación o atrasos
+        'mensaje_confirmacion' => '',  // texto extra que ve el cliente al reservar
+        'texto_boton' => 'Reservar',
+        'mostrar_precios' => '1',
+        'mostrar_duracion' => '1',
+        'permitir_cambios' => '1',     // el cliente puede cambiar o cancelar desde su enlace
+
+        // Apariencia
+        'color_marca' => '#7a3e65',
+        'fondo' => 'claro',            // claro, crema u oscuro
+        'fuente' => 'moderna',         // moderna, clasica, redondeada o elegante
+        'esquinas' => 'suaves',        // rectas, suaves o redondas
+        'foto' => '',                  // nombres de archivo en storage/subidas/{id}/
+        'logo' => '',
+        'portada' => '',
+
+        // Campos que vienen por defecto en el formulario (nombre y correo siempre van)
+        'campo_telefono' => 'opcional',     // obligatorio, opcional u oculto
+        'etiqueta_telefono' => 'Teléfono',
+        'campo_comentario' => 'opcional',
+        'etiqueta_comentario' => 'Comentario para la profesional',
+
+        // Tarjeta de cliente
+        'tarjeta_activa' => '1',
+        'tarjeta_titulo' => 'Tarjeta de cliente',
+        'tarjeta_color' => '',         // vacío: usa el color de la marca
+        'tarjeta_icono' => 'estrella',
+        'tarjeta_estilo' => 'degradado',
+        'tarjeta_mensaje' => 'Cada vez que vienes a tu hora se suma un sello.',
     ];
 
     /** @var array<int, array<string, string>> */

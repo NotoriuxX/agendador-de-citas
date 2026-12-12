@@ -7,19 +7,24 @@ declare(strict_types=1);
  */
 
 use App\Ajustes;
+use App\Apariencia;
 use App\Auth;
 use App\Avisos;
 use App\Calendario;
+use App\Campos;
 use App\Clientes;
 use App\Config;
 use App\Csrf;
 use App\Database;
+use App\Descuentos;
 use App\Disponibilidad;
 use App\ErrorReserva;
+use App\Imagenes;
 use App\Mailer;
 use App\Reservas;
 use App\Servicios;
 use App\Slug;
+use App\Solicitudes;
 use App\Tarjetas;
 use App\Usuarios;
 
@@ -405,6 +410,127 @@ prueba('enlace para agregar a Google Calendar', function () {
     $url = Calendario::enlaceGoogle(['usuario_id' => $uid, 'codigo' => 'abcdef0123456789', 'servicio_nombre' => 'A', 'inicio' => '2025-12-16 10:00:00', 'fin' => '2025-12-16 11:00:00']);
     igual(true, str_starts_with($url, 'https://calendar.google.com/calendar/render?action=TEMPLATE'));
     igual(true, str_contains($url, '20251216T130000Z%2F20251216T140000Z'));
+});
+
+echo "Personalización\n";
+
+prueba('apariencia: texto legible sobre el color y aviso si no se lee', function () {
+    igual('#ffffff', Apariencia::textoSobre('#7a3e65'));
+    igual('#1a1a1a', Apariencia::textoSobre('#f0e68c'));
+    igual(null, Apariencia::aviso('#7a3e65'));
+    igual(true, Apariencia::contraste('#000000', '#ffffff') > 20);
+    $css = Apariencia::css(['color_marca' => '#2f5fa7', 'fondo' => 'oscuro', 'fuente' => 'clasica', 'esquinas' => 'rectas']);
+    igual(true, str_contains($css, '--acento: #2f5fa7;'));
+    igual(true, str_contains($css, '--radio: 4px;'));
+    // un color inválido no se cuela en la hoja de estilos
+    $css = Apariencia::css(['color_marca' => 'red;}body{display:none']);
+    igual(false, str_contains($css, 'display:none'));
+});
+
+prueba('campos: valida obligatorios, opciones y tipos', function () {
+    $uid = base_nueva();
+    Campos::crear($uid, ['etiqueta' => 'Alergias', 'tipo' => 'texto', 'opciones' => '', 'ayuda' => '', 'obligatorio' => 1, 'activo' => 1]);
+    Campos::crear($uid, ['etiqueta' => 'Largo', 'tipo' => 'opcion', 'opciones' => "Corto\nLargo", 'ayuda' => '', 'obligatorio' => 0, 'activo' => 1]);
+    Campos::crear($uid, ['etiqueta' => 'Edad', 'tipo' => 'numero', 'opciones' => '', 'ayuda' => '', 'obligatorio' => 0, 'activo' => 1]);
+    Campos::crear($uid, ['etiqueta' => 'Oculta', 'tipo' => 'texto', 'opciones' => '', 'ayuda' => '', 'obligatorio' => 1, 'activo' => 0]);
+    $campos = Campos::activos($uid);
+    igual(3, count($campos));
+    [$r, , $err] = Campos::validarRespuestas($campos, ['campo_2' => 'Mediano', 'campo_3' => 'diez']);
+    igual(3, count($err), 'falta obligatoria, opción inventada y número inválido');
+    [$r, , $err] = Campos::validarRespuestas($campos, ['campo_1' => 'Ninguna', 'campo_2' => 'Largo']);
+    igual([], $err);
+    igual([['etiqueta' => 'Alergias', 'valor' => 'Ninguna'], ['etiqueta' => 'Largo', 'valor' => 'Largo']], $r);
+    [, $err] = Campos::validarDefinicion(['etiqueta' => 'X', 'tipo' => 'lista', 'opciones' => 'una']);
+    igual(1, count($err), 'una lista necesita dos opciones');
+    Campos::mover($uid, 3, -1);
+    igual(['Alergias', 'Edad', 'Largo', 'Oculta'], array_column(Campos::todos($uid), 'etiqueta'));
+});
+
+prueba('campos por defecto: teléfono obligatorio o no pedido', function () {
+    [, $err] = Campos::validarPredeterminados(['campo_telefono' => 'obligatorio', 'etiqueta_telefono' => 'Celular', 'campo_comentario' => 'opcional'], ['telefono' => '', 'comentario' => '']);
+    igual(['Completa “Celular”.'], $err);
+    [$d, $err] = Campos::validarPredeterminados(['campo_telefono' => 'oculto', 'campo_comentario' => 'oculto'], ['telefono' => '+569', 'comentario' => 'hola']);
+    igual([], $err);
+    igual('', $d['telefono']);
+    igual('', $d['comentario']);
+});
+
+prueba('descuentos: usa el más conveniente, respeta código y primera visita', function () {
+    $uid = base_nueva();
+    $s = Servicios::buscar($uid, Servicios::crear($uid, ['nombre' => 'Corte', 'descripcion' => '', 'duracion_min' => 30, 'precio' => 20000, 'activo' => 1, 'orden' => 0]));
+    $base = ['codigo' => '', 'servicio_id' => null, 'solo_primera' => 0, 'desde' => '', 'hasta' => '', 'activo' => 1];
+    Descuentos::crear($uid, ['nombre' => 'Bienvenida', 'tipo' => 'porcentaje', 'valor' => 10, 'solo_primera' => 1] + $base);
+    Descuentos::crear($uid, ['nombre' => 'Código', 'tipo' => 'porcentaje', 'valor' => 25, 'codigo' => 'AMIGA25'] + $base);
+    Descuentos::crear($uid, ['nombre' => 'Vencido', 'tipo' => 'monto', 'valor' => 15000, 'hasta' => '2020-01-01'] + $base);
+    $inv = null;
+    [$d, $precio] = Descuentos::elegir($uid, $s, '2026-12-15', '', true, $inv);
+    igual(['Bienvenida', 18000], [$d['nombre'], $precio]);
+    igual(null, Descuentos::elegir($uid, $s, '2026-12-15', '', false, $inv), 'sin primera visita ni código no hay descuento');
+    [$d, $precio] = Descuentos::elegir($uid, $s, '2026-12-15', ' amiga-25 ', true, $inv);
+    igual(['Código', 15000, false], [$d['nombre'], $precio, $inv]);
+    Descuentos::elegir($uid, $s, '2026-12-15', 'NOEXISTE', true, $inv);
+    igual(true, $inv);
+    [, $err] = Descuentos::validar($uid, ['nombre' => 'X', 'tipo' => 'porcentaje', 'valor' => '150']);
+    igual(1, count($err));
+});
+
+prueba('la reserva guarda respuestas, precio con descuento y lo manda en el correo', function () {
+    $uid = base_nueva();
+    $s = Servicios::buscar($uid, Servicios::crear($uid, ['nombre' => 'Corte', 'descripcion' => '', 'duracion_min' => 30, 'precio' => 20000, 'activo' => 1, 'orden' => 0]));
+    $ahora = new DateTimeImmutable('2026-12-14 08:00:00');
+    $c = Clientes::guardar($uid, ['nombre' => 'Ana', 'correo' => 'ana@ejemplo.cl', 'telefono' => '']);
+    $codigo = Reservas::crear($s, '2026-12-15', '10:00', (int) $c['id'], '', $ahora, 'Ana', [
+        'respuestas' => [['etiqueta' => 'Alergias', 'valor' => 'Ninguna']], 'precio' => 18000, 'descuento' => 'Bienvenida (-10%)',
+    ]);
+    $r = Reservas::porCodigo($codigo);
+    igual(18000, (int) $r['precio_final']);
+    igual([['etiqueta' => 'Alergias', 'valor' => 'Ninguna']], Campos::leer($r['respuestas']));
+    Avisos::confirmacion($r);
+    $cuerpo = end(Mailer::$enviados)['cuerpo'];
+    igual(true, str_contains($cuerpo, '$18.000'));
+    igual(true, str_contains($cuerpo, 'Alergias: Ninguna'));
+});
+
+prueba('con la tarjeta apagada no se entregan sellos', function () {
+    $uid = base_nueva();
+    Ajustes::guardar($uid, ['tarjeta_activa' => '0']);
+    $s = servicio($uid, 60);
+    $c = Clientes::guardar($uid, ['nombre' => 'Ana', 'correo' => 'ana@ejemplo.cl', 'telefono' => '']);
+    $codigo = Reservas::crear($s, '2026-12-15', '10:00', (int) $c['id'], '', new DateTimeImmutable('2026-12-14 08:00:00'), 'Ana');
+    $r = Reservas::porCodigo($codigo);
+    igual('asistio', Reservas::marcarAsistencia($uid, (int) $r['id'], 'asistio', new DateTimeImmutable('2026-12-15 12:00:00')));
+    igual(null, Tarjetas::deCliente($uid, (int) $c['id']));
+});
+
+prueba('las imágenes se vuelven a dibujar como WebP y se rechaza lo que no es imagen', function () {
+    $uid = base_nueva();
+    $dir = sys_get_temp_dir() . '/agenda-prueba-' . bin2hex(random_bytes(4));
+    Config::set('SUBIDAS_DIR', $dir);
+    $png = tempnam(sys_get_temp_dir(), 'img');
+    $img = imagecreatetruecolor(900, 700);
+    imagepng($img, $png);
+    $nombre = Imagenes::guardarDesde($uid, 'foto', $png);
+    igual(true, Imagenes::nombreValido('foto', $nombre));
+    [$ancho, $alto, $tipo] = getimagesize($dir . '/' . $uid . '/' . $nombre);
+    igual([400, 400, IMAGETYPE_WEBP], [$ancho, $alto, $tipo]);
+    file_put_contents($png, '<?php echo "hola";');
+    falla(fn () => Imagenes::guardarDesde($uid, 'logo', $png), InvalidArgumentException::class, 'aceptó un archivo que no es imagen');
+    igual(false, Imagenes::nombreValido('foto', '../../.env'));
+    Imagenes::borrar($uid, 'foto', $nombre);
+    @unlink($png);
+    @rmdir($dir . '/' . $uid);
+    @rmdir($dir);
+});
+
+prueba('solicitud de personalización llega al administrador', function () {
+    $uid = base_nueva();
+    Config::set('ADMIN_CORREO', 'admin@ejemplo.cl');
+    falla(fn () => Solicitudes::crear($uid, 'tarjeta', '   '), InvalidArgumentException::class, 'aceptó un mensaje vacío');
+    Solicitudes::crear($uid, 'tarjeta', 'Con flores');
+    igual(1, Solicitudes::pendientes());
+    igual('admin@ejemplo.cl', end(Mailer::$enviados)['para']);
+    Solicitudes::marcar((int) Solicitudes::todas()[0]['id'], 'atendida');
+    igual(0, Solicitudes::pendientes());
 });
 
 echo "\n" . ($total - $fallas) . " de $total pruebas pasaron.\n";

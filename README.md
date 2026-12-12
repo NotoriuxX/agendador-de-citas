@@ -15,7 +15,14 @@ Agenda en línea para profesionales que trabajan con hora: cada profesional que 
 
 - **Reservas:** próximas horas por día, cancelar, y una lista de "¿Vinieron?" para marcar la asistencia (esto entrega la tarjeta y suma sellos).
 - **Clientes:** se guardan solos al reservar. Buscador, historial de cada cliente, su tarjeta y el botón para entregar el premio.
-- **Servicios, horario** (hasta dos tramos por día), **días bloqueados** y **perfil** (dirección de la página, datos del negocio, sellos de la tarjeta, premio y cuántas horas antes va el recordatorio).
+- **Inicio:** cifras del día y la semana (reservas, ingresos, clientes, tarjetas), el enlace de su página para copiar y las citas con las respuestas del cliente.
+- **Servicios, horario** (hasta dos tramos por día) y **días bloqueados**.
+- **Descuentos** (opcionales): porcentaje o monto fijo, con o sin código, solo para la primera visita, para un servicio o con fechas. Si sirven varios se usa el que deja el precio más bajo; nunca se suman.
+- **Apariencia:** foto, logo y portada (se vuelven a dibujar como WebP, máximo 2 MB), color de la marca con aviso si no se lee bien, fondo claro, crema u oscuro, letra, esquinas, textos (bienvenida, botón, políticas, mensaje al confirmar) y qué se muestra (precios, duración, si el cliente puede cambiar o cancelar). Tiene vista previa en vivo.
+- **Formulario:** teléfono y comentario se pueden renombrar, hacer obligatorios u ocultar; nombre y correo siempre van. Hasta 20 preguntas propias (texto, párrafo, lista, una opción, varias opciones, casilla, número, fecha), con preguntas sugeridas de un clic. Las respuestas se guardan con el texto de la pregunta, así el historial no cambia si después se edita.
+- **Tarjeta de cliente:** se puede apagar o personalizar (nombre, sellos, premio, estilo, símbolo, color, mensaje), o pedirle el diseño al administrador con una solicitud.
+- **Datos y cuenta:** dirección de la página, datos del negocio, WhatsApp, recordatorio y contraseña.
+- **Solicitudes** (solo administrador): lo que piden los profesionales; también llega un correo (simulado en modo prueba) a `ADMIN_CORREO`.
 - **Google Calendar:** un enlace privado `.ics` para ver las reservas en Google Calendar (Otros calendarios → Desde URL).
 
 ## Datos de los clientes
@@ -54,6 +61,9 @@ Abre http://localhost:8000. Todos los datos de la demo son inventados. Hay tres 
 | `demo@ejemplo.cl` | `/camila-ejemplo` | Manicurista |
 | `otra@ejemplo.cl` | `/camila-ejemplo-2` | Mismo nombre, por eso lleva el `-2` |
 | `pedro@ejemplo.cl` | `/pedro-prueba` | Barbero |
+| `admin@ejemplo.cl` | | Administrador: ve las solicitudes de personalización |
+
+Cada página de la demo tiene su propio color, letra, imágenes dibujadas (no son fotos reales), preguntas y descuentos. En `/camila-ejemplo` prueba el código `AMIGA15`.
 
 Para empezar de cero, borra `storage/agenda.sqlite`.
 
@@ -75,13 +85,15 @@ Revisan las direcciones por nombre, que cada profesional vea solo lo suyo, el c�
    php bin/instalar.php --usuario="Nombre Apellido" --correo=correo@dominio.cl
    ```
    Pide la contraseña sin mostrarla y dice cuál quedó como dirección de su página.
-5. Programa `bin/recordatorios.php` en cron.
-6. Usa HTTPS.
+5. Crea tu cuenta de administrador con `--admin` y pon tu correo en `ADMIN_CORREO`.
+6. Deja que PHP pueda escribir en `storage/` (ahí quedan las imágenes subidas) o define otra carpeta con `SUBIDAS_DIR`.
+7. Programa `bin/recordatorios.php` en cron.
+8. Usa HTTPS.
 
 ## Estructura
 
 ```
-public/      index.php (todas las rutas) y css
+public/      index.php (todas las rutas), css y js
 src/         lógica: profesionales, reservas, horas libres, clientes, tarjetas, correos, login, calendario
 views/       plantillas HTML (publico/ y admin/)
 database/    tablas para SQLite y MySQL, y datos de prueba
@@ -97,3 +109,5 @@ tests/       pruebas
 - Consultas preparadas en toda la base y texto escapado en toda la página.
 - Cada consulta del panel filtra por el profesional que entró: nadie ve ni cambia reservas, clientes o servicios de otro.
 - Los enlaces de reserva, tarjeta y calendario son aleatorios y no se pueden adivinar.
+- Las imágenes subidas se revisan y se vuelven a dibujar (se descartan datos ocultos y archivos disfrazados); no se aceptan SVG.
+- La página no permite estilos ni scripts escritos dentro del HTML: los colores de cada profesional van en su propia hoja de estilos.

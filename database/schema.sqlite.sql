@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     clave_hash TEXT NOT NULL,
     slug TEXT NOT NULL UNIQUE,
     activo INTEGER NOT NULL DEFAULT 1,
+    rol TEXT NOT NULL DEFAULT 'profesional',
     creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS clientes (
     correo TEXT NOT NULL,
     telefono TEXT NOT NULL DEFAULT '',
     token TEXT NOT NULL UNIQUE,
+    datos_extra TEXT,
     creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (usuario_id, correo)
 );
@@ -61,6 +63,9 @@ CREATE TABLE IF NOT EXISTS reservas (
     cliente_id INTEGER NOT NULL REFERENCES clientes(id),
     nombre TEXT NOT NULL DEFAULT '',
     comentario TEXT NOT NULL DEFAULT '',
+    respuestas TEXT,
+    precio INTEGER,
+    descuento TEXT,
     inicio TEXT NOT NULL,
     fin TEXT NOT NULL,
     estado TEXT NOT NULL DEFAULT 'confirmada' CHECK (estado IN ('confirmada', 'cancelada')),
@@ -71,6 +76,18 @@ CREATE TABLE IF NOT EXISTS reservas (
 );
 
 CREATE INDEX IF NOT EXISTS idx_reservas_inicio ON reservas (usuario_id, inicio, estado);
+
+CREATE TABLE IF NOT EXISTS campos_reserva (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    etiqueta TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    opciones TEXT NOT NULL DEFAULT '',
+    ayuda TEXT NOT NULL DEFAULT '',
+    obligatorio INTEGER NOT NULL DEFAULT 0,
+    activo INTEGER NOT NULL DEFAULT 1,
+    orden INTEGER NOT NULL DEFAULT 0
+);
 
 CREATE TABLE IF NOT EXISTS tarjetas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,4 +103,28 @@ CREATE TABLE IF NOT EXISTS intentos_login (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ip TEXT NOT NULL,
     momento INTEGER NOT NULL
+)
+;
+
+CREATE TABLE IF NOT EXISTS descuentos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    nombre TEXT NOT NULL,
+    tipo TEXT NOT NULL DEFAULT 'porcentaje' CHECK (tipo IN ('porcentaje', 'monto')),
+    valor INTEGER NOT NULL CHECK (valor > 0),
+    codigo TEXT NOT NULL DEFAULT '',
+    servicio_id INTEGER,
+    solo_primera INTEGER NOT NULL DEFAULT 0,
+    desde TEXT NOT NULL DEFAULT '',
+    hasta TEXT NOT NULL DEFAULT '',
+    activo INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS solicitudes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    tipo TEXT NOT NULL,
+    mensaje TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'atendida')),
+    creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )
