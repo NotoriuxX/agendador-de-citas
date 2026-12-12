@@ -1,6 +1,8 @@
 {
   "name": "Agendador de citas (PHP)",
-  "build": { "dockerfile": "Dockerfile" },
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
   "customizations": {
     "vscode": {
       "extensions": [
@@ -9,8 +11,18 @@
       ]
     }
   },
-  "forwardPorts": [8000],
-  "portsAttributes": { "8000": { "label": "Agenda (demo)", "onAutoForward": "openPreview" } },
+  "forwardPorts": [
+    8000
+  ],
+  "portsAttributes": {
+    "8000": {
+      "label": "Agenda (demo)",
+      "onAutoForward": "openPreview"
+    }
+  },
   "postCreateCommand": "[ -f .env ] || cp .env.example .env; php bin/instalar.php --demo",
-  "postStartCommand": "nohup php -S 0.0.0.0:8000 -t public public/index.php > /tmp/php-server.log 2>&1 &"
+  "postStartCommand": "setsid nohup php -S 0.0.0.0:8000 -t public public/index.php > /tmp/php-server.log 2>&1 < /dev/null &",
+  "containerEnv": {
+    "XDEBUG_MODE": "off"
+  }
 }
