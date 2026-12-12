@@ -117,7 +117,7 @@ $foto = Imagenes::url((int) $usuario['id'], (string) ($negocio['foto'] ?? ''));
         <?php endif; ?>
     </nav>
 </header>
-<main class="contenedor<?= !empty($ancho) ? ' ancho' : '' ?>">
+<main class="<?= !empty($sinContenedor) ? 'landing' : 'contenedor' . (!empty($ancho) ? ' ancho' : '') ?>">
     <?php if ($aviso): ?>
         <p class="aviso aviso-<?= e($aviso['tipo']) ?>" role="status"><?= e($aviso['texto']) ?></p>
     <?php endif; ?>

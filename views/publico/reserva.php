@@ -56,7 +56,7 @@ $precio = (int) ($reserva['precio_final'] ?? 0);
         <?php endif; ?>
     <?php endif; ?>
     <?php if ($tarjeta && $a['tarjeta_activa'] === '1'): ?>
-        <a class="enlace-tarjeta" href="/tarjeta/<?= e($tarjeta['codigo']) ?>"><span class="mini-tarjeta"><?= e(App\Apariencia::ICONOS[$a['tarjeta_icono']] ?? '★') ?></span><span>Tienes <?= e($tarjeta['sellos']) ?> de <?= e($a['sellos_meta']) ?> sellos en tu <?= e(mb_strtolower($a['tarjeta_titulo'])) ?></span><?= icono('flecha') ?></a>
+        <a class="enlace-tarjeta" href="/tarjeta/<?= e($tarjeta['codigo']) ?>"><span class="mini-tarjeta"><?= App\TarjetaSvg::icono((string) $a['tarjeta_icono']) ?></span><span>Tienes <?= e($tarjeta['sellos']) ?> de <?= e($a['sellos_meta']) ?> sellos en tu <?= e(mb_strtolower($a['tarjeta_titulo'])) ?></span><?= icono('flecha') ?></a>
     <?php endif; ?>
     <p><a href="/<?= e($pro['slug']) ?>">Reservar otra hora</a></p>
 </section>

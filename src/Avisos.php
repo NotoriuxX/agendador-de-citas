@@ -13,19 +13,68 @@ final class Avisos
         return rtrim((string) Config::get('APP_URL', 'http://localhost:8000'), '/') . '/reserva/' . $r['codigo'];
     }
 
-    private static function detalle(array $r): string
+    private const TIPOS = [
+        'confirmacion' => ['Reserva confirmada', 'Tu hora está reservada', 'tu hora quedó reservada. Aquí tienes el detalle.', ''],
+        'cambio' => ['Hora cambiada', 'Tu hora cambió', 'tu hora quedó así.', ''],
+        'cancelacion' => ['Reserva cancelada', 'Tu hora fue cancelada', 'tu hora quedó cancelada. Si quieres, puedes reservar otra cuando te acomode.', 'neutro'],
+        'recordatorio' => ['Recordatorio', 'Te esperamos pronto', 'te recordamos tu próxima hora.', ''],
+    ];
+
+    /** Arma el contenido del correo (el mismo para la versión HTML y la de texto). */
+    public static function mensaje(array $r, string $tipo): array
     {
-        $negocio = Ajustes::get((int) $r['usuario_id'], 'negocio_nombre');
+        [$estado, $titulo, $intro, $tono] = self::TIPOS[$tipo];
         $uid = (int) $r['usuario_id'];
         $lugar = Ajustes::get($uid, 'direccion') ?: Ajustes::get($uid, 'zona');
-        $texto = $r['servicio_nombre'] . ' con ' . $negocio . "\n"
-            . ucfirst(fecha_larga($r['inicio'])) . ', de ' . hora($r['inicio']) . ' a ' . hora($r['fin'])
-            . ($lugar !== '' ? "\n" . $lugar : '');
+        $filas = [
+            ['Servicio', (string) $r['servicio_nombre']],
+            ['Fecha', ucfirst(fecha_larga($r['inicio']))],
+            ['Hora', hora($r['inicio']) . ' a ' . hora($r['fin'])],
+        ];
+        if ($lugar !== '') {
+            $filas[] = ['Lugar', $lugar];
+        }
         $precio = (int) ($r['precio_final'] ?? 0);
         if ($precio > 0 && Ajustes::get($uid, 'mostrar_precios') === '1') {
-            $texto .= "\nTotal: " . pesos($precio) . (!empty($r['descuento']) ? ' (con descuento ' . $r['descuento'] . ')' : '');
+            $filas[] = ['Total', pesos($precio) . (!empty($r['descuento']) ? ' (con descuento ' . $r['descuento'] . ')' : '')];
         }
-        return $texto;
+        $cambios = Ajustes::get($uid, 'permitir_cambios') === '1';
+        $boton = match ($tipo) {
+            'cancelacion' => null,
+            'confirmacion' => [$cambios ? 'Ver, cambiar o cancelar' : 'Ver mi reserva', self::enlace($r)],
+            default => [$cambios ? 'Cambiar o cancelar' : 'Ver mi reserva', self::enlace($r)],
+        };
+        $negocio = Ajustes::get($uid, 'negocio_nombre');
+        return [
+            'asunto' => $estado . ': ' . $r['servicio_nombre'],
+            'estado' => $estado,
+            'tono' => $tono,
+            'titulo' => $titulo,
+            'saludo' => 'Hola ' . self::nombre($r) . ',',
+            'intro' => $intro,
+            'filas' => $filas,
+            'respuestas' => $tipo === 'confirmacion'
+                ? array_map(fn ($x) => [$x['etiqueta'], $x['valor']], Campos::leer($r['respuestas'] ?? null)) : [],
+            'nota' => $tipo === 'confirmacion' ? Ajustes::get($uid, 'mensaje_confirmacion') : '',
+            'boton' => $boton,
+            'pie' => 'Recibiste este correo porque reservaste una hora con ' . ($negocio ?: 'este negocio') . '.',
+        ];
+    }
+
+    /** El correo listo en HTML, con el color de marca del profesional. */
+    public static function html(array $r, string $tipo): string
+    {
+        $uid = (int) $r['usuario_id'];
+        return CorreoHtml::render(
+            ['negocio' => Ajustes::get($uid, 'negocio_nombre'), 'color' => Ajustes::get($uid, 'color_marca')],
+            self::mensaje($r, $tipo)
+        );
+    }
+
+    private static function mandar(array $r, string $tipo): void
+    {
+        $m = self::mensaje($r, $tipo);
+        Mailer::enviar($r['cliente_correo'], $m['asunto'], CorreoHtml::texto($m), self::html($r, $tipo));
     }
 
     private static function nombre(array $r): string
@@ -35,40 +84,22 @@ final class Avisos
 
     public static function confirmacion(array $r): void
     {
-        Mailer::enviar($r['cliente_correo'], 'Reserva confirmada: ' . $r['servicio_nombre'],
-            'Hola ' . self::nombre($r) . ", tu hora quedó reservada.\n\n" . self::detalle($r)
-            . self::respuestas($r)
-            . (($m = Ajustes::get((int) $r['usuario_id'], 'mensaje_confirmacion')) !== '' ? "\n\n" . $m : '')
-            . "\n\nPara ver tu hora" . (Ajustes::get((int) $r['usuario_id'], 'permitir_cambios') === '1' ? ', cambiarla o cancelarla' : '') . ': ' . self::enlace($r));
-    }
-
-    private static function respuestas(array $r): string
-    {
-        $lista = Campos::leer($r['respuestas'] ?? null);
-        if (!$lista) {
-            return '';
-        }
-        return "\n\nTus respuestas:\n" . implode("\n", array_map(fn ($x) => '- ' . $x['etiqueta'] . ': ' . $x['valor'], $lista));
+        self::mandar($r, 'confirmacion');
     }
 
     public static function cambio(array $r): void
     {
-        Mailer::enviar($r['cliente_correo'], 'Cambiaste tu hora: ' . $r['servicio_nombre'],
-            'Hola ' . self::nombre($r) . ", tu hora quedó así:\n\n" . self::detalle($r)
-            . "\n\nPara verla o cancelarla: " . self::enlace($r));
+        self::mandar($r, 'cambio');
     }
 
     public static function cancelacion(array $r): void
     {
-        Mailer::enviar($r['cliente_correo'], 'Reserva cancelada: ' . $r['servicio_nombre'],
-            'Hola ' . self::nombre($r) . ", tu hora quedó cancelada.\n\n" . self::detalle($r));
+        self::mandar($r, 'cancelacion');
     }
 
     public static function recordatorio(array $r): void
     {
-        Mailer::enviar($r['cliente_correo'], 'Recordatorio de tu hora: ' . $r['servicio_nombre'],
-            'Hola ' . self::nombre($r) . ", te recordamos tu hora.\n\n" . self::detalle($r)
-            . "\n\nSi necesitas cambiarla o cancelarla: " . self::enlace($r));
+        self::mandar($r, 'recordatorio');
     }
 
     /**

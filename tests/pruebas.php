@@ -13,6 +13,7 @@ use App\Avisos;
 use App\Calendario;
 use App\Campos;
 use App\Clientes;
+use App\CorreoHtml;
 use App\Config;
 use App\Csrf;
 use App\Database;
@@ -25,6 +26,7 @@ use App\Reservas;
 use App\Servicios;
 use App\Slug;
 use App\Solicitudes;
+use App\TarjetaSvg;
 use App\Tarjetas;
 use App\Usuarios;
 
@@ -531,6 +533,51 @@ prueba('solicitud de personalización llega al administrador', function () {
     igual('admin@ejemplo.cl', end(Mailer::$enviados)['para']);
     Solicitudes::marcar((int) Solicitudes::todas()[0]['id'], 'atendida');
     igual(0, Solicitudes::pendientes());
+});
+
+
+prueba('tarjeta: premios en el camino, validación y dibujo seguro', function () {
+    igual([3 => '10% dto', 6 => '15% dto', 10 => 'Premio'], TarjetaSvg::premios("3 = 10% dto\nnada\n6=15% dto\n12 = fuera de la meta", 10));
+    [$v, $err] = TarjetaSvg::desdeFormulario(['sellos_meta' => '1', 'premio' => '', 'tarjeta_icono' => 'calavera', 'tarjeta_fondo' => 'rojo']);
+    igual(true, count($err) >= 2, 'debía rechazar meta 1 y premio vacío');
+    igual('estrella', $v['tarjeta_icono'], 'un icono desconocido vuelve al predeterminado');
+    [$v, $err] = TarjetaSvg::desdeFormulario(['sellos_meta' => '8', 'premio' => 'Uno gratis', 'tarjeta_icono' => 'corazon', 'tarjeta_premios' => "4 = 10% dto",
+        'tarjeta_diseno' => 'lateral', 'tarjeta_forma' => 'cuadrado', 'tarjeta_fondo' => '#112233']);
+    igual([], $err);
+    $a = $v + ['negocio_nombre' => 'Estudio <b>&', 'profesion' => '', 'instagram' => ''];
+    $svg = TarjetaSvg::render($a, ['nombre' => '<script>x</script>', 'sellos' => 5, 'canjes' => 0]);
+    igual(true, str_starts_with($svg, '<svg class="tarjeta-svg"'));
+    igual(false, str_contains($svg, '<script>'), 'el nombre del cliente debe ir escapado');
+    igual(false, str_contains($svg, '<b>'), 'el nombre del negocio debe ir escapado');
+    igual(['n' => 8, 'texto' => 'Uno gratis'], (fn ($p) => ['n' => $p[0], 'texto' => $p[1]])(TarjetaSvg::siguientePremio($v, 5)));
+});
+
+prueba('correo HTML: misma plantilla, color de marca y texto legible', function () {
+    $m = ['asunto' => 'Reserva confirmada', 'estado' => 'Reserva confirmada', 'titulo' => 'Tu hora está reservada', 'saludo' => 'Hola Ana,',
+        'intro' => 'tu hora quedó reservada.', 'filas' => [['Servicio', 'Corte <b>']], 'boton' => ['Ver mi reserva', 'http://localhost/reserva/abc"x']];
+    $claro = CorreoHtml::render(['negocio' => 'Peluquería & Co', 'color' => '#f5d76e'], $m);
+    $oscuro = CorreoHtml::render(['negocio' => 'Peluquería & Co', 'color' => '#1f2a44'], $m);
+    igual(true, str_contains($claro, 'background:#f5d76e'), 'usa el color de marca');
+    igual(true, str_contains($claro, 'color:#1a1a1a;text-decoration:none'), 'sobre un color claro el botón lleva texto oscuro');
+    igual(true, str_contains($oscuro, 'color:#ffffff;text-decoration:none'), 'sobre un color oscuro el botón lleva texto blanco');
+    igual(false, str_contains($claro, 'Corte <b>'), 'los datos van escapados');
+    igual(false, str_contains($claro, 'abc"x'), 'el enlace va escapado');
+    igual(true, str_contains($claro, 'Peluquería &amp; Co'));
+    igual(true, str_contains(CorreoHtml::texto($m), 'Servicio: Corte <b>'), 'la versión de texto lleva lo mismo');
+});
+
+prueba('los avisos llevan versión HTML con el color de cada profesional', function () {
+    $uid = base_nueva();
+    Ajustes::guardar($uid, ['color_marca' => '#2f7a7a']);
+    $s = servicio($uid, 60);
+    $c = Clientes::guardar($uid, ['nombre' => 'Ana', 'correo' => 'ana@ejemplo.cl', 'telefono' => '']);
+    $codigo = Reservas::crear($s, '2026-12-15', '10:00', (int) $c['id'], '', new DateTimeImmutable('2026-12-14 08:00:00'), 'Ana Pérez');
+    $r = Reservas::porCodigo($codigo);
+    Avisos::cancelacion($r);
+    $correo = end(Mailer::$enviados);
+    igual(true, str_contains($correo['html'], '#2f7a7a'));
+    igual(true, str_contains($correo['html'], 'Hola Ana,'));
+    igual(false, str_contains($correo['html'], '/reserva/' . $codigo), 'una cancelación no lleva botón');
 });
 
 echo "\n" . ($total - $fallas) . " de $total pruebas pasaron.\n";

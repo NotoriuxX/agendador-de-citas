@@ -1,34 +1,33 @@
 <?php
-use App\Apariencia;
 use App\Imagenes;
+use App\TarjetaSvg;
 
 $a = $negocio;
-$meta = max(1, (int) $a['sellos_meta']);
-$sellos = (int) $tarjeta['sellos'];
-$completa = $sellos >= $meta;
+$uid = (int) $pro['id'];
+$meta = max(2, (int) $a['sellos_meta']);
+$sellos = min($meta, (int) $tarjeta['sellos']);
 $nombre = explode(' ', trim($tarjeta['cliente_nombre']))[0];
-$simbolo = Apariencia::ICONOS[$a['tarjeta_icono']] ?? '★';
-$logo = Imagenes::url((int) $pro['id'], (string) $a['logo']);
-$estilo = isset(Apariencia::ESTILOS_TARJETA[$a['tarjeta_estilo']]) ? $a['tarjeta_estilo'] : 'degradado';
+$siguiente = TarjetaSvg::siguientePremio($a, $sellos);
+$svg = TarjetaSvg::render($a, ['nombre' => $tarjeta['cliente_nombre'], 'sellos' => $sellos, 'canjes' => $tarjeta['canjes']], [
+    'logo' => Imagenes::url($uid, (string) $a['logo']),
+    'imagen' => Imagenes::url($uid, (string) $a['tarjeta_imagen']),
+    'animar' => true,
+]);
 ?>
-<section class="tarjeta-cliente estilo-<?= e($estilo) ?>">
-    <div class="tc-cabeza">
-        <?php if ($logo): ?><img class="tc-logo" src="<?= e($logo) ?>" alt="<?= e($a['negocio_nombre']) ?>"><?php else: ?><p class="tc-negocio"><?= e($a['negocio_nombre']) ?></p><?php endif; ?>
-        <span class="tc-titulo"><?= e($a['tarjeta_titulo']) ?></span>
+<section class="pagina-tarjeta">
+    <p class="tc-saludo">Hola, <?= e($nombre) ?></p>
+    <div class="tarjeta-real"><?= $svg ?></div>
+    <div class="tc-progreso">
+        <p class="tc-cuenta"><strong><?= e($sellos) ?></strong> de <?= e($meta) ?> sellos</p>
+        <progress max="<?= e($meta) ?>" value="<?= e($sellos) ?>"><?= e($sellos) ?> de <?= e($meta) ?></progress>
+        <p class="detalle">
+            <?php if ($sellos >= $meta): ?>
+                ¡Completaste tu tarjeta! En tu próxima visita recibes: <strong><?= e($a['premio']) ?></strong>.
+            <?php elseif ($siguiente): ?>
+                <?php [$n, $texto] = $siguiente; $faltan = $n - $sellos; ?>
+                <?= $faltan === 1 ? 'En tu próxima visita ganas' : 'Te faltan ' . e($faltan) . ' visitas para ganar' ?>: <strong><?= e($texto) ?></strong>.
+            <?php endif; ?>
+        </p>
     </div>
-    <h1><?= e($nombre) ?></h1>
-    <div class="sellos" role="img" aria-label="<?= e($sellos) ?> de <?= e($meta) ?> sellos">
-        <?php for ($i = 1; $i <= $meta; $i++): ?>
-            <span class="sello<?= $i <= $sellos ? ' lleno' : '' ?>"><?= $i <= $sellos ? e($simbolo) : e($i) ?></span>
-        <?php endfor; ?>
-    </div>
-    <p class="tc-premio">
-        <?php if ($completa): ?>
-            ¡Completaste tu tarjeta! En tu próxima visita recibes: <strong><?= e($a['premio']) ?></strong>.
-        <?php else: ?>
-            Te faltan <?= e($meta - $sellos) ?> visitas para ganar: <strong><?= e($a['premio']) ?></strong>.
-        <?php endif; ?>
-    </p>
-    <p class="tc-pie"><?= e($a['tarjeta_mensaje']) ?><?php if ((int) $tarjeta['canjes'] > 0): ?> Premios recibidos: <?= e($tarjeta['canjes']) ?>.<?php endif; ?></p>
+    <p class="centrada"><a class="boton" href="/<?= e($pro['slug']) ?>">Reservar otra hora</a></p>
 </section>
-<p class="centrada acciones"><a class="boton" href="/<?= e($pro['slug']) ?>">Reservar otra hora</a></p>

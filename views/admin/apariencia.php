@@ -97,6 +97,7 @@ $fondosVista = [
             <label>Texto del botón de reservar <input name="texto_boton" maxlength="30" value="<?= e($a['texto_boton']) ?>" data-vista="boton"></label>
             <label>Políticas <span class="opcional">(cancelación, atrasos, abonos)</span><textarea name="politicas" rows="3" maxlength="1000"><?= e($a['politicas']) ?></textarea></label>
             <label>Mensaje al confirmar <span class="opcional">(lo ve el cliente al reservar y en su correo)</span><textarea name="mensaje_confirmacion" rows="2" maxlength="600" placeholder="Llega 5 minutos antes. Estacionamiento en la calle."><?= e($a['mensaje_confirmacion']) ?></textarea></label>
+            <p class="ayuda">Tus clientes reciben un correo con tu color de marca. <a href="/panel/correo-ejemplo" target="_blank" rel="noopener">Ver cómo se ve</a></p>
 
             <h2>Qué se muestra</h2>
             <label class="casilla"><input type="checkbox" name="mostrar_precios" value="1"<?= $a['mostrar_precios'] === '1' ? ' checked' : '' ?>> Mostrar precios</label>

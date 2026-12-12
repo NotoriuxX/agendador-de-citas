@@ -35,10 +35,6 @@ final class Apariencia
 
     public const ESQUINAS = ['rectas' => ['Rectas', 4], 'suaves' => ['Suaves', 12], 'redondas' => ['Redondas', 22]];
 
-    public const ICONOS = ['estrella' => '★', 'corazon' => '♥', 'flor' => '✿', 'tijera' => '✂', 'gota' => '●', 'check' => '✓'];
-
-    public const ESTILOS_TARJETA = ['degradado' => 'Degradado', 'solido' => 'Color sólido', 'claro' => 'Claro con borde'];
-
     public static function colorValido(string $color): bool
     {
         return (bool) preg_match('/^#[0-9a-f]{6}$/i', $color);
@@ -120,7 +116,8 @@ final class Apariencia
         $oscuro = ($a['fondo'] ?? '') === 'oscuro';
         $fuente = (self::FUENTES[$a['fuente'] ?? ''] ?? self::FUENTES['moderna'])[1];
         $radio = (self::ESQUINAS[$a['esquinas'] ?? ''] ?? self::ESQUINAS['suaves'])[1];
-        $tarjetaColor = self::colorValido($a['tarjeta_color'] ?? '') ? strtolower($a['tarjeta_color']) : $color;
+        $tc = TarjetaSvg::colores($a);
+        $tarjetaColor = $tc['sello'];
 
         $vars = [
             '--fondo' => $fondo,
@@ -136,6 +133,7 @@ final class Apariencia
             '--tc-color' => $tarjetaColor,
             '--tc-oscuro' => self::mezclar($tarjetaColor, '#000000', 0.5),
             '--tc-texto' => self::textoSobre($tarjetaColor),
+            '--tc-fondo' => $tc['fondo'],
             '--radio' => $radio . 'px',
             '--radio-chico' => max(4, intdiv($radio * 2, 3)) . 'px',
             '--fuente-titulos' => $fuente,
@@ -150,7 +148,7 @@ final class Apariencia
     /** Versión para el enlace de la hoja de estilos, así el navegador la vuelve a pedir cuando cambia. */
     public static function version(array $a): string
     {
-        $claves = ['color_marca', 'fondo', 'fuente', 'esquinas', 'tarjeta_color'];
+        $claves = ['color_marca', 'fondo', 'fuente', 'esquinas', 'tarjeta_color', 'tarjeta_fondo'];
         return substr(sha1(implode('|', array_map(fn ($k) => (string) ($a[$k] ?? ''), $claves))), 0, 10);
     }
 }

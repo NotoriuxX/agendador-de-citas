@@ -17,6 +17,7 @@ final class Imagenes
         'foto' => [400, 400, true],
         'logo' => [480, 240, false],
         'portada' => [1600, 520, true],
+        'tarjeta' => [1000, 630, true],
     ];
 
     public static function carpeta(int $uid): string
@@ -118,7 +119,7 @@ final class Imagenes
     /** Entrega la imagen al navegador. Devuelve false si no existe. */
     public static function enviar(int $uid, string $archivo): bool
     {
-        if (!preg_match('/^(foto|logo|portada)-[a-f0-9]{16}\.webp$/', $archivo)) {
+        if (!preg_match('/^(foto|logo|portada|tarjeta)-[a-f0-9]{16}\.webp$/', $archivo)) {
             return false;
         }
         $ruta = self::carpeta($uid) . '/' . $archivo;

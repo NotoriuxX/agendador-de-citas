@@ -18,6 +18,7 @@ use App\Reservas;
 use App\Servicios;
 use App\Slug;
 use App\Solicitudes;
+use App\TarjetaSvg;
 use App\Tarjetas;
 use App\Usuarios;
 use App\Vista;
@@ -103,6 +104,7 @@ $clienteRecordado = fn (int $uid): ?array => Clientes::porToken($uid, (string) (
 if ($ruta === '/' && $metodo === 'GET') {
     Vista::mostrar('publico/landing', [
         'titulo' => 'Agenda en línea para profesionales',
+        'sinContenedor' => true,
         'ejemplo' => Usuarios::porSlug((string) Config::get('EJEMPLO_SLUG', '')),
     ]);
     exit;
@@ -325,12 +327,30 @@ if ($ruta === '/panel' || str_starts_with($ruta, '/panel/')) {
         exit;
     }
 
+    // Vista previa del correo que reciben los clientes, con los colores y textos de este profesional.
+    if ($ruta === '/panel/correo-ejemplo') {
+        $tipo = (string) ($_GET['tipo'] ?? 'confirmacion');
+        $tipo = in_array($tipo, ['confirmacion', 'cambio', 'cancelacion', 'recordatorio'], true) ? $tipo : 'confirmacion';
+        $inicio = $ahora->modify('+2 days')->setTime(11, 0);
+        $ejemplo = [
+            'usuario_id' => $uid, 'codigo' => 'ejemplo', 'nombre_reserva' => 'Valentina Ejemplo', 'cliente_correo' => 'valentina@ejemplo.cl',
+            'servicio_nombre' => Servicios::activos($uid)[0]['nombre'] ?? 'Servicio de ejemplo',
+            'inicio' => $inicio->format('Y-m-d H:i:s'), 'fin' => $inicio->modify('+60 minutes')->format('Y-m-d H:i:s'),
+            'precio_final' => 18000, 'descuento' => '', 'respuestas' => json_encode([['etiqueta' => 'Comentario', 'valor' => 'Es mi primera vez']]),
+        ];
+        // El correo lleva sus estilos dentro (así lo exigen los programas de correo), por eso esta página tiene su propia política.
+        header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'");
+        echo Avisos::html($ejemplo, $tipo);
+        exit;
+    }
+
     if ($ruta === '/panel/apariencia') {
         $errores = [];
         if ($metodo === 'POST') {
             $accion = (string) ($_POST['accion'] ?? '');
             $tipo = (string) ($_POST['tipo'] ?? '');
-            if ($accion === 'subir' && isset(Imagenes::TIPOS[$tipo])) {
+            $tipo = in_array($tipo, ['foto', 'logo', 'portada'], true) ? $tipo : '';
+            if ($accion === 'subir' && $tipo !== '') {
                 try {
                     $nuevo = Imagenes::subir($uid, $tipo, $_FILES['imagen'] ?? []);
                     $anterior = Ajustes::get($uid, $tipo);
@@ -343,7 +363,7 @@ if ($ruta === '/panel' || str_starts_with($ruta, '/panel/')) {
                 } catch (\InvalidArgumentException $e) {
                     $errores[] = $e->getMessage();
                 }
-            } elseif ($accion === 'quitar' && isset(Imagenes::TIPOS[$tipo])) {
+            } elseif ($accion === 'quitar' && $tipo !== '') {
                 $anterior = Ajustes::get($uid, $tipo);
                 Ajustes::guardar($uid, [$tipo => '']);
                 if ($anterior !== '') {
@@ -469,35 +489,66 @@ if ($ruta === '/panel' || str_starts_with($ruta, '/panel/')) {
         exit;
     }
 
-    if ($ruta === '/panel/tarjeta') {
+    if ($ruta === '/panel/tarjeta' || $ruta === '/panel/tarjeta/vista') {
+        // El administrador puede diseñar la tarjeta de otro profesional (cuando se la piden).
+        $uidT = $uid;
+        $pedido = (int) ($_GET['usuario'] ?? 0);
+        if ($pedido > 0 && $pedido !== $uid && ($usuario['rol'] ?? '') === 'admin' && Usuarios::porId($pedido)) {
+            $uidT = $pedido;
+        }
+        $sufijo = $uidT !== $uid ? '?usuario=' . $uidT : '';
+        $actual = Ajustes::todos($uidT);
+        $imagenesDe = fn (array $a) => [
+            'logo' => Imagenes::url($uidT, (string) $a['logo']),
+            'imagen' => Imagenes::url($uidT, (string) $a['tarjeta_imagen']),
+        ];
+
+        if ($ruta === '/panel/tarjeta/vista') {
+            // Vista previa en vivo: dibuja la tarjeta con lo que está en el formulario, sin guardar.
+            if ($metodo !== 'POST') {
+                $noEncontrado();
+            }
+            [$valores] = TarjetaSvg::desdeFormulario($_POST);
+            $a = array_merge($actual, array_map('strval', $valores));
+            $meta = max(2, min(30, (int) $a['sellos_meta']));
+            $muestra = max(0, min($meta, (int) ($_POST['muestra'] ?? 3)));
+            header('Content-Type: text/html; charset=utf-8');
+            echo TarjetaSvg::render($a, ['nombre' => 'Valentina Ejemplo', 'sellos' => $muestra], $imagenesDe($a));
+            exit;
+        }
+
         $errores = [];
         if ($metodo === 'POST') {
             $accion = (string) ($_POST['accion'] ?? '');
             if ($accion === 'guardar') {
-                $meta = (int) ($_POST['sellos_meta'] ?? 10);
-                $color = strtolower((string) ($_POST['tarjeta_color'] ?? ''));
-                $valores = [
-                    'tarjeta_activa' => !empty($_POST['tarjeta_activa']) ? '1' : '0',
-                    'tarjeta_titulo' => mb_substr(trim((string) ($_POST['tarjeta_titulo'] ?? '')), 0, 60) ?: 'Tarjeta de cliente',
-                    'tarjeta_mensaje' => mb_substr(trim((string) ($_POST['tarjeta_mensaje'] ?? '')), 0, 200),
-                    'premio' => mb_substr(trim((string) ($_POST['premio'] ?? '')), 0, 150),
-                    'sellos_meta' => $meta,
-                    'tarjeta_estilo' => isset(Apariencia::ESTILOS_TARJETA[$_POST['tarjeta_estilo'] ?? '']) ? $_POST['tarjeta_estilo'] : 'degradado',
-                    'tarjeta_icono' => isset(Apariencia::ICONOS[$_POST['tarjeta_icono'] ?? '']) ? $_POST['tarjeta_icono'] : 'estrella',
-                    'tarjeta_color' => ($_POST['tarjeta_color_modo'] ?? 'marca') === 'propio' && Apariencia::colorValido($color) ? $color : '',
-                ];
-                if ($meta < 2 || $meta > 30) {
-                    $errores[] = 'La tarjeta puede tener de 2 a 30 sellos.';
-                }
-                if ($valores['premio'] === '') {
-                    $errores[] = 'Escribe el premio que gana el cliente.';
-                }
+                [$valores, $errores] = TarjetaSvg::desdeFormulario($_POST);
                 if (!$errores) {
-                    Ajustes::guardar($uid, $valores);
+                    Ajustes::guardar($uidT, $valores);
                     Vista::aviso('Tarjeta guardada.');
-                    Vista::redirigir('/panel/tarjeta');
+                    Vista::redirigir('/panel/tarjeta' . $sufijo);
                 }
-            } elseif ($accion === 'solicitar') {
+            } elseif ($accion === 'subir') {
+                try {
+                    $nuevo = Imagenes::subir($uidT, 'tarjeta', $_FILES['imagen'] ?? []);
+                    $anterior = (string) $actual['tarjeta_imagen'];
+                    Ajustes::guardar($uidT, ['tarjeta_imagen' => $nuevo]);
+                    if ($anterior !== '') {
+                        Imagenes::borrar($uidT, 'tarjeta', $anterior);
+                    }
+                    Vista::aviso('Foto de fondo guardada.');
+                    Vista::redirigir('/panel/tarjeta' . $sufijo);
+                } catch (\InvalidArgumentException $e) {
+                    $errores[] = $e->getMessage();
+                }
+            } elseif ($accion === 'quitar') {
+                $anterior = (string) $actual['tarjeta_imagen'];
+                Ajustes::guardar($uidT, ['tarjeta_imagen' => '']);
+                if ($anterior !== '') {
+                    Imagenes::borrar($uidT, 'tarjeta', $anterior);
+                }
+                Vista::aviso('Foto de fondo quitada.');
+                Vista::redirigir('/panel/tarjeta' . $sufijo);
+            } elseif ($accion === 'solicitar' && $uidT === $uid) {
                 try {
                     Solicitudes::crear($uid, (string) ($_POST['tipo'] ?? ''), (string) ($_POST['mensaje'] ?? ''));
                     Vista::aviso('Solicitud enviada. Te escribiremos para coordinar.');
@@ -506,11 +557,18 @@ if ($ruta === '/panel' || str_starts_with($ruta, '/panel/')) {
                     $errores[] = $e->getMessage();
                 }
             }
+            if ($errores && $accion === 'guardar') {
+                $actual = array_merge($actual, array_map('strval', $valores));
+                $actual['tarjeta_premios'] = (string) ($_POST['tarjeta_premios'] ?? '');
+            }
         }
         $base['negocio'] = Ajustes::todos($uid);
         Vista::mostrar('admin/tarjeta', $base + [
-            'titulo' => 'Tarjeta de cliente', 'ajustes' => $base['negocio'], 'errores' => $errores,
-            'solicitudes' => Solicitudes::deUsuario($uid), 'temaPanel' => true,
+            'titulo' => 'Tarjeta de cliente', 'ajustes' => $actual, 'errores' => $errores,
+            'solicitudes' => $uidT === $uid ? Solicitudes::deUsuario($uid) : [],
+            'sufijo' => $sufijo, 'ajeno' => $uidT !== $uid ? Usuarios::porId($uidT) : null,
+            'vistaTarjeta' => TarjetaSvg::render($actual, ['nombre' => 'Valentina Ejemplo', 'sellos' => 3], $imagenesDe($actual)),
+            'temaPanel' => true,
         ]);
         exit;
     }

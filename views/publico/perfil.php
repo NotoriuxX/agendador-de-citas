@@ -9,7 +9,7 @@ foreach ($horario as $t) {
     $porDia[(int) $t['dia_semana']][] = substr($t['hora_inicio'], 0, 5) . '–' . substr($t['hora_fin'], 0, 5);
 }
 $hoyN = (int) $ahora->format('N');
-$icono = Apariencia::ICONOS[$a['tarjeta_icono']] ?? '★';
+$icono = App\TarjetaSvg::icono((string) $a['tarjeta_icono']);
 ?>
 <?= App\Vista::render('publico/_hero', ['negocio' => $a, 'pro' => $pro]) ?>
 
@@ -53,7 +53,7 @@ $icono = Apariencia::ICONOS[$a['tarjeta_icono']] ?? '★';
         <?php endif; ?>
         <?php if ($a['tarjeta_activa'] === '1'): ?>
             <section class="tarjeta promo-tarjeta">
-                <span class="mini-tarjeta" aria-hidden="true"><?= e($icono) ?></span>
+                <span class="mini-tarjeta" aria-hidden="true"><?= $icono ?></span>
                 <div>
                     <h3><?= e($a['tarjeta_titulo'] ?: 'Tarjeta de cliente') ?></h3>
                     <p class="detalle">Desde tu primera visita juntas sellos. Con <?= e($a['sellos_meta']) ?> ganas: <strong><?= e($a['premio']) ?></strong>.</p>

@@ -50,11 +50,24 @@ final class Ajustes
 
         // Tarjeta de cliente
         'tarjeta_activa' => '1',
-        'tarjeta_titulo' => 'Tarjeta de cliente',
-        'tarjeta_color' => '',         // vacío: usa el color de la marca
+        'tarjeta_titulo' => 'Tarjeta de puntos',
+        'tarjeta_mensaje' => 'Suma un sello cada vez que vienes a tu hora.',
+        'tarjeta_etiqueta' => 'Cliente',     // "Clienta", "Paciente", "Socio"…
+        'tarjeta_premios' => '',             // premios en el camino, uno por línea: "3 = 10% de descuento"
+        'tarjeta_diseno' => 'clasica',       // clasica, centrada, lateral o minima (ver TarjetaSvg)
         'tarjeta_icono' => 'estrella',
-        'tarjeta_estilo' => 'degradado',
-        'tarjeta_mensaje' => 'Cada vez que vienes a tu hora se suma un sello.',
+        'tarjeta_forma' => 'circulo',
+        'tarjeta_fuente' => 'geometrica',
+        'tarjeta_decoracion' => 'ninguna',
+        'tarjeta_fondo' => '#f4f1ec',
+        'tarjeta_texto' => '#3f3833',
+        'tarjeta_color' => '',               // color de los sellos; vacío: el de la marca
+        'tarjeta_premio_color' => '#c19a4b',
+        'tarjeta_numeros' => '1',
+        'tarjeta_marco' => '1',
+        'tarjeta_cabecera' => '1',           // nombre del negocio y título; se apaga si la foto de fondo ya los trae
+        'tarjeta_imagen' => '',              // foto de fondo, por ejemplo la tarjeta física escaneada
+        'tarjeta_capa' => '0',               // velo del color de fondo sobre la foto, 0 a 90 %
     ];
 
     /** @var array<int, array<string, string>> */

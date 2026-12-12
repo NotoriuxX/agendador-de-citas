@@ -107,3 +107,59 @@
         });
     }
 })();
+
+// Editor de la tarjeta de cliente: la vista previa la dibuja el servidor con lo que está en el formulario.
+(function () {
+    'use strict';
+    var form = document.getElementById('form-tarjeta');
+    var vista = document.getElementById('vista-tarjeta');
+    if (!form || !vista) {
+        return;
+    }
+    var muestra = document.getElementById('muestra-sellos');
+    var valor = document.getElementById('muestra-valor');
+    var espera = null;
+    var turno = 0;
+
+    function pedir() {
+        clearTimeout(espera);
+        espera = setTimeout(function () {
+            var datos = new FormData(form);
+            datos.set('muestra', muestra ? muestra.value : '3');
+            var mio = ++turno;
+            fetch(form.getAttribute('data-vista'), { method: 'POST', body: datos, credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.text() : null; })
+                .then(function (html) { if (html && mio === turno) { vista.innerHTML = html; } })
+                .catch(function () {});
+        }, 220);
+    }
+
+    form.addEventListener('input', pedir);
+    form.addEventListener('change', pedir);
+    if (muestra) {
+        muestra.addEventListener('input', function () {
+            if (valor) { valor.textContent = muestra.value; }
+            pedir();
+        });
+        var meta = form.querySelector('[name="sellos_meta"]');
+        if (meta) {
+            meta.addEventListener('input', function () {
+                var n = parseInt(meta.value, 10);
+                if (n >= 2 && n <= 30) {
+                    muestra.max = n;
+                    if (parseInt(muestra.value, 10) > n) { muestra.value = n; valor.textContent = n; }
+                }
+            });
+        }
+    }
+    document.querySelectorAll('[data-colores]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var c = b.getAttribute('data-colores').split(',');
+            ['tarjeta_fondo', 'tarjeta_texto', 'tarjeta_color', 'tarjeta_premio_color'].forEach(function (n, i) {
+                var campo = form.querySelector('[name="' + n + '"]');
+                if (campo && c[i]) { campo.value = c[i]; }
+            });
+            pedir();
+        });
+    });
+})();

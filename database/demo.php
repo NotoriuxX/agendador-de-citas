@@ -42,7 +42,7 @@ function demo_imagen(int $uid, string $tipo, string $color, string $letra): stri
         $d = (int) (min($ancho, $alto) * (0.35 + $i * 0.18));
         imagefilledellipse($img, (int) ($ancho * (0.15 + 0.17 * $i)), (int) ($alto * ($i % 2 ? 0.2 : 0.85)), $d, $d, $blanco);
     }
-    if ($tipo !== 'portada') {
+    if ($tipo !== 'portada' && $tipo !== 'tarjeta') {
         $fuente = 5;
         $txt = imagecolorallocate($img, 255, 255, 255);
         $escala = imagecreatetruecolor(imagefontwidth($fuente), imagefontheight($fuente));
@@ -74,7 +74,10 @@ function cargar_demo(DateTimeImmutable $ahora): void
              'politicas' => "Puedes cambiar o cancelar hasta 2 horas antes.\nSi llegas más de 15 minutos tarde, puede que no alcancemos a atenderte.",
              'mensaje_confirmacion' => 'Llega 5 minutos antes. Toca el timbre del depto 45.',
              'etiqueta_comentario' => '¿Algo que debamos saber?', 'campo_telefono' => 'obligatorio',
-             'tarjeta_titulo' => 'Club de uñas', 'tarjeta_icono' => 'flor', 'tarjeta_estilo' => 'degradado'],
+             'tarjeta_titulo' => 'Tarjeta de puntos', 'tarjeta_etiqueta' => 'Clienta', 'tarjeta_icono' => 'estrella',
+             'tarjeta_premios' => "1 = 10% dto\n5 = 15% dto", 'tarjeta_decoracion' => 'manchas',
+             'tarjeta_fondo' => '#f4f1ec', 'tarjeta_texto' => '#3f3833', 'tarjeta_color' => '#8b6f5c',
+             'tarjeta_mensaje' => 'Suma un sello en cada visita. El descuento se aplica al total de tu atención.'],
             [
                 ['Manicure tradicional', 'Limado, cutícula y esmalte.', 45, 12000],
                 ['Esmaltado permanente', 'Dura hasta tres semanas.', 60, 18000],
@@ -109,7 +112,10 @@ function cargar_demo(DateTimeImmutable $ahora): void
              'color_marca' => '#a07a2c', 'fondo' => 'oscuro', 'fuente' => 'clasica', 'esquinas' => 'rectas',
              'bienvenida' => 'Cortes clásicos, buena conversación.', 'texto_boton' => 'Reservar hora',
              'campo_telefono' => 'oculto', 'etiqueta_comentario' => 'Comentario',
-             'tarjeta_titulo' => 'Tarjeta de la casa', 'tarjeta_icono' => 'tijera', 'tarjeta_estilo' => 'solido'],
+             'tarjeta_titulo' => 'Tarjeta de la casa', 'tarjeta_icono' => 'tijera', 'tarjeta_forma' => 'cuadrado',
+             'tarjeta_diseno' => 'lateral', 'tarjeta_fuente' => 'clasica', 'tarjeta_premios' => '3 = 20% dto',
+             'tarjeta_fondo' => '#1c1b20', 'tarjeta_texto' => '#f1eef2', 'tarjeta_color' => '#d6b46a', 'tarjeta_premio_color' => '#e7c77d',
+             'tarjeta_capa' => '55', 'tarjeta_mensaje' => 'Un sello por corte.'],
             [
                 ['Corte de pelo', 'Lavado y corte.', 30, 10000],
                 ['Corte y barba', 'Corte con perfilado de barba.', 45, 15000],
@@ -146,6 +152,7 @@ function cargar_demo(DateTimeImmutable $ahora): void
             'foto' => demo_imagen($uid, 'foto', $color, mb_substr($nombre, 0, 1)),
             'portada' => demo_imagen($uid, 'portada', $color, ''),
             'logo' => $n === 2 ? demo_imagen($uid, 'logo', $color, 'B') : '',
+            'tarjeta_imagen' => $n === 2 ? demo_imagen($uid, 'tarjeta', '#3a2f22', '') : '',
         ]);
         if ($n === 0) {
             Campos::crearSugerido($uid, 'primera');
